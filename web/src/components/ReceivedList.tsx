@@ -1,11 +1,13 @@
 import { Download } from "lucide-react"
 import { useFormatSize, useMessages } from "../lib/i18n"
-import type { SessionState } from "../transfer/session"
+import type { Session, SessionState } from "../transfer/session"
 import { ButtonLink } from "./Button"
 import { CopyButton } from "./CopyButton"
 import { Row } from "./Row"
 
-export function ReceivedList({ received, peer }: Pick<SessionState, "received" | "peer">) {
+type ReceivedListProps = Pick<SessionState, "received" | "peer"> & { onSave: Session["markSaved"] }
+
+export function ReceivedList({ received, peer, onSave }: ReceivedListProps) {
   const t = useMessages()
   const formatSize = useFormatSize()
 
@@ -27,6 +29,7 @@ export function ReceivedList({ received, peer }: Pick<SessionState, "received" |
                 compact
                 href={item.url}
                 download={item.name}
+                onClick={() => onSave(item.id)}
                 aria-label={t.saveFile(item.name)}
               >
                 {t.save}

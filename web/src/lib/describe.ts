@@ -26,6 +26,8 @@ export function describeOutcome(t: Messages, outcome: Outcome): Notice {
       return t.sent(outcome.count)
     case "received":
       return t.received(outcome.count)
+    case "text-sending":
+      return t.textSending
     case "text-sent":
       return t.textSent
     case "text-received":

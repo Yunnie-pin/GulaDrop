@@ -1,9 +1,9 @@
-import { useState, useSyncExternalStore } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { Header } from "./components/Header"
 import { Status } from "./components/Status"
 import { announce } from "./lib/describe"
 import { useMessages } from "./lib/i18n"
-import type { Session, SessionState } from "./transfer/session"
+import { countUnsaved, type Session, type SessionState } from "./transfer/session"
 import { ConnectedView } from "./views/ConnectedView"
 import { EndedView } from "./views/EndedView"
 import { OfferView } from "./views/OfferView"
@@ -19,7 +19,8 @@ function View({ session, state }: { session: Session; state: SessionState }) {
   if (phase.name === "pairing") return <PairingView link={phase.link} />
   if (phase.name === "connecting")
     return <Status title={t.connecting.title} detail={t.connecting.detail} fraction={0} />
-  if (phase.name === "ended") return <EndedView state={state} code={phase.code} wasConnected={phase.wasConnected} />
+  if (phase.name === "ended")
+    return <EndedView session={session} state={state} code={phase.code} wasConnected={phase.wasConnected} />
   if (receiving && !receiving.accepted)
     return <OfferView session={session} peer={state.peer} files={receiving.files} onDisk={state.onDisk} />
   if (writing) {
@@ -37,9 +38,17 @@ export function App({ session }: { session: Session }) {
   const t = useMessages()
   const state = useSyncExternalStore(session.subscribe, session.getState)
   const { phase, peer } = state
+  const hasUnsaved = countUnsaved(state) > 0
   const info = { pairing: t.expiry, connecting: undefined, connected: t.connectedTo(peer), ended: undefined }[
     phase.name
   ]
+
+  useEffect(() => {
+    if (!hasUnsaved) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [hasUnsaved])
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-350 flex-col gap-6 px-5 pt-4.5 pb-2 md:gap-8 md:px-12 md:py-9">

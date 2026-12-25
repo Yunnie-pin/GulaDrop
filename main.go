@@ -2,6 +2,8 @@ package main
 
 import (
 	"flag"
+	"fmt"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -18,33 +20,49 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-
-	mux := http.NewServeMux()
-	mux.Handle("/ws", newHub(roomTTL))
-	mux.Handle("/", http.FileServerFS(frontend))
+	server, err := newServer(frontend)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	listener, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Fatal(err)
 	}
-	logURLs(listener.Addr().(*net.TCPAddr))
+	listening := listener.Addr().(*net.TCPAddr)
+	var local []net.Addr
+	if listening.IP.IsUnspecified() {
+		// Without this list, the program still runs and prints localhost.
+		local, _ = net.InterfaceAddrs()
+	}
+	for _, line := range describeURLs(listening, local) {
+		log.Print(line)
+	}
 
-	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(server.Serve(listener))
 }
 
-func logURLs(listening *net.TCPAddr) {
-	log.Printf("listening on http://localhost:%d", listening.Port)
-	if !listening.IP.IsUnspecified() {
-		return
-	}
-	addrs, err := net.InterfaceAddrs()
+func newServer(frontend fs.FS) (*http.Server, error) {
+	page, err := newPage(frontend)
 	if err != nil {
-		return
+		return nil, err
 	}
-	for _, addr := range addrs {
+	mux := http.NewServeMux()
+	mux.Handle("GET /ws", newHub(roomTTL))
+	mux.Handle("GET /", page)
+	return &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute}, nil
+}
+
+// The network addresses come first, because a phone cannot open a code made on localhost.
+func describeURLs(listening *net.TCPAddr, local []net.Addr) []string {
+	var lines []string
+	for _, addr := range local {
 		if ip, ok := addr.(*net.IPNet); ok && ip.IP.IsPrivate() && ip.IP.To4() != nil {
-			log.Printf("on your network: http://%s:%d", ip.IP, listening.Port)
+			lines = append(lines, fmt.Sprintf("open on your network: http://%s:%d", ip.IP, listening.Port))
 		}
 	}
+	if listening.IP.IsUnspecified() || listening.IP.IsLoopback() {
+		return append(lines, fmt.Sprintf("on this computer only: http://localhost:%d", listening.Port))
+	}
+	return append(lines, fmt.Sprintf("listening on http://%s", listening))
 }

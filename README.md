@@ -99,7 +99,8 @@ A code works for one pair only. It stops working when either device leaves, or a
 
 - **Same network only.** Files go directly between the devices, and there is no relay for networks that block this, such as some guest Wi-Fi.
 - **Large files over plain `http://`** may stay in the browser's memory, because browsers only allow disk storage over HTTPS or on `localhost`. GulaDrop warns before you accept more than 500 MB this way.
-- **Save before closing the page.** Received files are removed the next time GulaDrop is opened.
+- **Save before closing the page.** Received files are removed the next time GulaDrop is opened. The page warns about unsaved files, but some phone browsers close it without asking.
+- **Folders cannot be sent.** Choose the files inside, or make a ZIP first.
 - **If the connection drops**, files that already arrived can still be saved. Unfinished ones have to be sent again.
 - **iPhone Lockdown Mode** turns WebRTC off, so GulaDrop does not work there.
 
@@ -142,6 +143,7 @@ Before the first `npm run e2e`, run `npx playwright install chromium firefox`. C
 
 ```
 main.go          Serves the page and the signaling endpoint
+page.go          Serves the built page with security and cache headers
 hub.go           Pairs two devices in a room and passes their messages
 web/
   embed.go       Builds the page into the program
@@ -153,7 +155,7 @@ web/
 
 </details>
 
-Pushing a tag such as `v0.1.0` publishes the programs as a GitHub release and the image to the GitHub container registry.
+Pushing a tag such as `v0.1.0` runs the CI tests. If they pass, it publishes the programs as a GitHub release and the image to the GitHub container registry.
 
 Built with Go, React, Tailwind CSS, and [noble](https://paulmillr.com/noble/) cryptography.
 
