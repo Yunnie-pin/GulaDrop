@@ -24,6 +24,7 @@ const (
 
 var (
 	roomPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{22}$`)
+	roomOpened  = []byte(`{"type":"room-opened"}`)
 	peerJoined  = []byte(`{"type":"peer-joined"}`)
 	peerLeft    = []byte(`{"type":"peer-left"}`)
 )
@@ -185,6 +186,9 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer h.spend(id, joined)
 	if self == guest {
 		h.sendToOther(joined, self, websocket.MessageText, peerJoined)
+	} else {
+		// The page shows its code only now, because a guest who comes before the room exists is turned away.
+		h.sendToOther(joined, guest, websocket.MessageText, roomOpened)
 	}
 
 	expiry := time.AfterFunc(h.ttl, func() { _ = conn.Close(statusRoomExpired, "") })

@@ -9,7 +9,7 @@ const CLOSE_CODES: Partial<Record<number, DropErrorCode>> = {
   4003: "server-busy",
 }
 
-type ServerMessage = { type: "peer-joined" } | { type: "peer-left" }
+type ServerMessage = { type: "room-opened" } | { type: "peer-joined" } | { type: "peer-left" }
 
 type Signal =
   | { type: "description"; description: RTCSessionDescriptionInit }
@@ -18,6 +18,7 @@ type Signal =
 type ConnectOptions = {
   secret: string
   role: Role
+  onWaiting: () => void
   onPeer: () => void
   onInterrupted: (interrupted: boolean) => void
 }
@@ -38,7 +39,7 @@ function openSignal(pairing: Pairing, sealed: ArrayBuffer): Signal {
   }
 }
 
-export function connect({ secret, role, onPeer, onInterrupted }: ConnectOptions): Promise<RTCDataChannel> {
+export function connect({ secret, role, onWaiting, onPeer, onInterrupted }: ConnectOptions): Promise<RTCDataChannel> {
   return new Promise((resolve, reject) => {
     const pairing = createPairing(secret, role)
     const socket = new WebSocket(signalingUrl(pairing.room, role))
@@ -91,6 +92,9 @@ export function connect({ secret, role, onPeer, onInterrupted }: ConnectOptions)
     const handleServer = async ({ type }: ServerMessage) => {
       if (type === "peer-left") {
         if (!peer.remoteDescription) fail(new DropError("peer-left"))
+      } else if (type === "room-opened") {
+        // A fast guest can be announced first.
+        if (timer === undefined) onWaiting()
       } else if (role === "host" && timer === undefined) {
         startTimer()
         attachChannel(peer.createDataChannel("files"))

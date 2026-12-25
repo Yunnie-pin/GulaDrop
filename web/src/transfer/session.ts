@@ -87,7 +87,7 @@ export function startSession(hash: string): Session {
   const role: Role = invited ? "guest" : "host"
 
   let state: SessionState = {
-    phase: invited ? { name: "connecting" } : { name: "pairing", link: new URL(`#${secret}`, location.href).href },
+    phase: { name: "connecting" },
     interrupted: false,
     peer: undefined,
     sending: undefined,
@@ -154,6 +154,7 @@ export function startSession(hash: string): Session {
     const opened = await connect({
       secret,
       role,
+      onWaiting: () => update({ phase: { name: "pairing", link: new URL(`#${secret}`, location.href).href } }),
       onPeer: () => update({ phase: { name: "connecting" } }),
       onInterrupted: (interrupted) => update({ interrupted }),
     })

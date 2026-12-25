@@ -61,10 +61,10 @@ func waitForRooms(t *testing.T, h *hub, want int) {
 	t.Fatalf("never reached %d rooms", want)
 }
 
-func pair(t *testing.T, h *hub, url string) (*websocket.Conn, *websocket.Conn) {
+func pair(t *testing.T, url string) (*websocket.Conn, *websocket.Conn) {
 	t.Helper()
 	first := dial(t, url, host)
-	waitForRooms(t, h, 1)
+	expectMessage(t, first, websocket.MessageText, string(roomOpened))
 	second := dial(t, url, guest)
 	expectMessage(t, first, websocket.MessageText, string(peerJoined))
 	return first, second
@@ -97,8 +97,8 @@ func expectClose(t *testing.T, conn *websocket.Conn, want websocket.StatusCode) 
 }
 
 func TestRelaysOnlyToTheOtherPeer(t *testing.T) {
-	h, url := startHub(t, time.Minute)
-	first, second := pair(t, h, url)
+	_, url := startHub(t, time.Minute)
+	first, second := pair(t, url)
 
 	send(t, second, websocket.MessageBinary, "from guest")
 	expectMessage(t, first, websocket.MessageBinary, "from guest")
@@ -110,15 +110,15 @@ func TestRelaysOnlyToTheOtherPeer(t *testing.T) {
 }
 
 func TestPeersCannotForgeServerMessages(t *testing.T) {
-	h, url := startHub(t, time.Minute)
-	first, second := pair(t, h, url)
+	_, url := startHub(t, time.Minute)
+	first, second := pair(t, url)
 	send(t, second, websocket.MessageText, `{"type":"peer-joined"}`)
 	expectMessage(t, first, websocket.MessageText, string(peerLeft))
 }
 
 func TestRejectsThirdPeerWithoutDisturbingTheRoom(t *testing.T) {
-	h, url := startHub(t, time.Minute)
-	first, second := pair(t, h, url)
+	_, url := startHub(t, time.Minute)
+	first, second := pair(t, url)
 
 	expectClose(t, dial(t, url, guest), statusRoomFull)
 	expectClose(t, dial(t, url, host), statusRoomFull)
@@ -131,7 +131,7 @@ func TestLinkNeverWorksTwice(t *testing.T) {
 	for _, leaver := range []role{host, guest} {
 		t.Run(string(leaver)+" leaves", func(t *testing.T) {
 			h, url := startHub(t, time.Minute)
-			first, second := pair(t, h, url)
+			first, second := pair(t, url)
 			_ = map[role]*websocket.Conn{host: first, guest: second}[leaver].CloseNow()
 			waitForRooms(t, h, 0)
 			expectClose(t, dial(t, url, guest), statusRoomExpired)
@@ -147,7 +147,9 @@ func TestGuestCannotCreateARoom(t *testing.T) {
 
 func TestUnusedRoomExpires(t *testing.T) {
 	h, url := startHub(t, 50*time.Millisecond)
-	expectClose(t, dial(t, url, host), statusRoomExpired)
+	conn := dial(t, url, host)
+	expectMessage(t, conn, websocket.MessageText, string(roomOpened))
+	expectClose(t, conn, statusRoomExpired)
 	waitForRooms(t, h, 0)
 }
 
@@ -198,9 +200,9 @@ func TestOneAddressCannotTakeEveryRoom(t *testing.T) {
 }
 
 func TestAFullServerStillLetsGuestsIn(t *testing.T) {
-	h, url := startLimitedHub(t, time.Minute, limits{rooms: 1, roomsPerAddress: 1})
+	_, url := startLimitedHub(t, time.Minute, limits{rooms: 1, roomsPerAddress: 1})
 	first := dialFrom(t, url, "203.0.113.1", numberedRoom(1), host)
-	waitForHeld(t, h, 1)
+	expectMessage(t, first, websocket.MessageText, string(roomOpened))
 	expectClose(t, dialFrom(t, url, "203.0.113.2", numberedRoom(2), host), statusServerBusy)
 
 	dialFrom(t, url, "203.0.113.1", numberedRoom(1), guest)
@@ -211,7 +213,7 @@ func TestASpentRoomCountsUntilBothSidesAreGone(t *testing.T) {
 	for _, leaver := range []role{host, guest} {
 		t.Run(string(leaver)+" leaves first", func(t *testing.T) {
 			h, url := startLimitedHub(t, time.Minute, limits{rooms: 1, roomsPerAddress: 1})
-			first, second := pair(t, h, url)
+			first, second := pair(t, url)
 			leaving, staying := first, second
 			if leaver == guest {
 				leaving, staying = second, first
@@ -247,6 +249,7 @@ func TestPingsWhileWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.CloseNow() })
+	expectMessage(t, conn, websocket.MessageText, string(roomOpened))
 	conn.CloseRead(testContext(t))
 	for range 3 {
 		select {
