@@ -33,7 +33,7 @@ func TestNetworkAddressesComeBeforeLocalhost(t *testing.T) {
 }
 
 func TestIdleConnectionsAreClosed(t *testing.T) {
-	server, err := newServer(fstest.MapFS{})
+	server, err := newServer(fstest.MapFS{}, limits{})
 	if err != nil {
 		t.Fatal(err)
 	}

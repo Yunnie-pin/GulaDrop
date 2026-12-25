@@ -3,7 +3,11 @@ import { createPairing, type Pairing, type Role } from "./pairing"
 
 const CONNECT_TIMEOUT_MS = 15_000
 
-const CLOSE_CODES: Partial<Record<number, DropErrorCode>> = { 4001: "link-used", 4002: "link-expired" }
+const CLOSE_CODES: Partial<Record<number, DropErrorCode>> = {
+  4001: "link-used",
+  4002: "link-expired",
+  4003: "server-busy",
+}
 
 type ServerMessage = { type: "peer-joined" } | { type: "peer-left" }
 

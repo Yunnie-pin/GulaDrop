@@ -60,6 +60,20 @@ test("the page works within its content security policy", async ({ browser }) =>
   expect(violations).toEqual([])
 })
 
+test("a full server says so and offers another try", async ({ browser }) => {
+  const page = await openPage(browser, "host")
+  let full = true
+  await page.routeWebSocket(/\/ws\?/, (socket) => {
+    if (full) void socket.close({ code: 4003 })
+    else socket.connectToServer()
+  })
+  await page.goto("/")
+  await expect(statusOf(page)).toHaveText("Too many codes are open")
+  full = false
+  await page.getByRole("link", { name: "Create a code on this device" }).click()
+  await expect(page.getByRole("button", { name: "Copy link" })).toBeVisible()
+})
+
 test("the server never sees the secret or connection details", async ({ browser }) => {
   const traffic: string[] = []
   const guest = await openPage(browser, "guest")

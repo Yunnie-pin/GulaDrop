@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"sync"
 	"time"
@@ -18,6 +19,7 @@ const (
 
 	statusRoomFull    = websocket.StatusCode(4001)
 	statusRoomExpired = websocket.StatusCode(4002)
+	statusServerBusy  = websocket.StatusCode(4003)
 )
 
 var (
@@ -35,6 +37,8 @@ const (
 
 type room struct {
 	host, guest *websocket.Conn
+	owner       netip.Prefix
+	connections int
 }
 
 func (r *room) other(self role) *websocket.Conn {
@@ -44,29 +48,49 @@ func (r *room) other(self role) *websocket.Conn {
 	return r.host
 }
 
+// Limiting rooms also limits connections, because each room holds at most two.
+type limits struct {
+	rooms, roomsPerAddress int
+}
+
 type hub struct {
-	mu    sync.Mutex
-	rooms map[string]*room
-	ttl   time.Duration
-	ping  time.Duration
+	mu     sync.Mutex
+	rooms  map[string]*room
+	limits limits
+	// Rooms that still have a connection, including spent ones that are no longer in rooms.
+	held   int
+	heldBy map[netip.Prefix]int
+	ttl    time.Duration
+	ping   time.Duration
 }
 
-func newHub(ttl time.Duration) *hub {
-	return &hub{rooms: make(map[string]*room), ttl: ttl, ping: pingInterval}
+func newHub(ttl time.Duration, limits limits) *hub {
+	return &hub{
+		rooms:  make(map[string]*room),
+		limits: limits,
+		heldBy: make(map[netip.Prefix]int),
+		ttl:    ttl,
+		ping:   pingInterval,
+	}
 }
 
-func (h *hub) open(id string, conn *websocket.Conn) (*room, websocket.StatusCode) {
+func (h *hub) open(id string, conn *websocket.Conn, client netip.Prefix) (*room, websocket.StatusCode) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.rooms[id] != nil {
 		return nil, statusRoomFull
 	}
-	created := &room{host: conn}
+	if h.held >= h.limits.rooms || h.heldBy[client] >= h.limits.roomsPerAddress {
+		return nil, statusServerBusy
+	}
+	h.held++
+	h.heldBy[client]++
+	created := &room{host: conn, owner: client, connections: 1}
 	h.rooms[id] = created
 	return created, 0
 }
 
-func (h *hub) enter(id string, conn *websocket.Conn) (*room, websocket.StatusCode) {
+func (h *hub) enter(id string, conn *websocket.Conn, _ netip.Prefix) (*room, websocket.StatusCode) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	found := h.rooms[id]
@@ -77,6 +101,7 @@ func (h *hub) enter(id string, conn *websocket.Conn) (*room, websocket.StatusCod
 		return nil, statusRoomFull
 	}
 	found.guest = conn
+	found.connections++
 	return found, 0
 }
 
@@ -86,6 +111,21 @@ func (h *hub) spend(id string, r *room) {
 	defer h.mu.Unlock()
 	if h.rooms[id] == r {
 		delete(h.rooms, id)
+	}
+}
+
+// The other side may stay connected after a room is spent, so the room counts until both are gone.
+func (h *hub) release(r *room) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r.connections--
+	if r.connections > 0 {
+		return
+	}
+	h.held--
+	h.heldBy[r.owner]--
+	if h.heldBy[r.owner] == 0 {
+		delete(h.heldBy, r.owner)
 	}
 }
 
@@ -120,7 +160,10 @@ func (h *hub) keepAlive(ctx context.Context, conn *websocket.Conn) {
 
 func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id, self := r.URL.Query().Get("room"), role(r.URL.Query().Get("role"))
-	join := map[role]func(string, *websocket.Conn) (*room, websocket.StatusCode){host: h.open, guest: h.enter}[self]
+	join := map[role]func(string, *websocket.Conn, netip.Prefix) (*room, websocket.StatusCode){
+		host:  h.open,
+		guest: h.enter,
+	}[self]
 	if join == nil || !roomPattern.MatchString(id) {
 		http.Error(w, "invalid room or role", http.StatusBadRequest)
 		return
@@ -132,11 +175,12 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer conn.CloseNow()
 	conn.SetReadLimit(maxMessageBytes)
 
-	joined, refused := join(id, conn)
+	joined, refused := join(id, conn, clientOf(r))
 	if joined == nil {
 		_ = conn.Close(refused, "")
 		return
 	}
+	defer h.release(joined)
 	defer h.sendToOther(joined, self, websocket.MessageText, peerLeft)
 	defer h.spend(id, joined)
 	if self == guest {
