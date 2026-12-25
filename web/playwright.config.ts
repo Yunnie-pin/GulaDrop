@@ -8,7 +8,7 @@ export default defineConfig({
   testDir: "e2e",
   testMatch: "**/*.e2e.ts",
   fullyParallel: true,
-  workers: 3,
+  workers: process.env.CI ? 2 : 3,
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? "github" : "list",
   timeout: 60_000,
@@ -31,8 +31,8 @@ export default defineConfig({
         launchOptions: { firefoxUserPrefs: { "network.dns.localDomains": "guladrop.test" } },
       },
     },
-    // Playwright only builds WebKit with WebRTC on macOS.
-    ...(process.platform === "darwin" ? [WEBKIT] : []),
+    // Playwright's WebKit has no WebRTC on Windows, and it needs guladrop.test in the hosts file. CI has both.
+    ...(process.env.CI ? [WEBKIT] : []),
   ],
   webServer: {
     command: `npm run build && go -C .. run . -addr localhost:${PORT}`,

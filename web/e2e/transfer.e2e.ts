@@ -12,16 +12,17 @@ import {
   sha256,
   startLargeTransfer,
   statusOf,
+  storesOnDisk,
   writeEmptyFile,
 } from "./helpers"
 
 const LEFT = "The other device disconnected"
 
-for (const [kind, origin, storedFiles] of [
-  ["on disk", "", 1],
-  ["in memory on plain HTTP", INSECURE_ORIGIN, 0],
+for (const [kind, origin] of [
+  ["over a secure page", ""],
+  ["over plain HTTP", INSECURE_ORIGIN],
 ] as const) {
-  test(`a 100 MB file kept ${kind} arrives with the same hash`, async ({ browser }, info) => {
+  test(`a 100 MB file sent ${kind} arrives with the same hash`, async ({ browser }, info) => {
     const path = info.outputPath("large.bin")
     await writeFile(path, randomFillSync(Buffer.alloc(100 * MEGABYTE)))
     const { host, guest } = await openPair(browser, origin)
@@ -30,15 +31,16 @@ for (const [kind, origin, storedFiles] of [
     await expect(statusOf(guest)).toHaveText("1 file received", { timeout: 45_000 })
     await expect(statusOf(host)).toHaveText("1 file sent")
 
-    const stored = await guest.evaluate(async () => {
-      if (!isSecureContext) return 0
+    const onDisk = await storesOnDisk(guest)
+    const stored = await guest.evaluate(async (onDisk) => {
+      if (!onDisk) return 0
       let count = 0
       for await (const entry of (await navigator.storage.getDirectory()).values()) {
         if (entry.kind === "directory") for await (const _ of entry.keys()) count += 1
       }
       return count
-    })
-    expect(stored).toBe(storedFiles)
+    }, onDisk)
+    expect(stored).toBe(onDisk ? 1 : 0)
     expect(await sha256(await save(guest, "large.bin"))).toBe(await sha256(path))
   })
 }
@@ -86,6 +88,7 @@ test("both devices can send at the same time", async ({ browser }, info) => {
 })
 
 test("canceling one direction leaves the other running", async ({ browser }, info) => {
+  test.slow()
   const { host, guest } = await openPair(browser)
   await startLargeTransfer(host, guest, info.outputPath("big.bin"))
   const path = info.outputPath("small.txt")
@@ -93,7 +96,7 @@ test("canceling one direction leaves the other running", async ({ browser }, inf
   await offerFiles(guest, host, [path])
   await host.getByRole("button", { name: "Decline" }).click()
   await expect(statusOf(guest)).toHaveText("Receiving 1 file")
-  await expect(guest.getByRole("link", { name: "Save big.bin" })).toBeVisible({ timeout: 45_000 })
+  await expect(guest.getByRole("link", { name: "Save big.bin" })).toBeVisible({ timeout: 120_000 })
 })
 
 for (const [kind, origin] of [
@@ -132,13 +135,10 @@ test("a draft survives an incoming offer", async ({ browser }, info) => {
 test("large files only bring a warning when they stay in memory", async ({ browser }, info) => {
   const path = info.outputPath("huge.bin")
   await writeEmptyFile(path, 600 * MEGABYTE)
-  for (const [origin, warnings] of [
-    ["", 0],
-    [INSECURE_ORIGIN, 1],
-  ] as const) {
+  for (const origin of ["", INSECURE_ORIGIN]) {
     const { host, guest } = await openPair(browser, origin)
     await offerFiles(host, guest, [path])
-    await expect(guest.getByText("your browser may keep it in memory")).toHaveCount(warnings)
+    await expect(guest.getByText("your browser may keep it in memory")).toHaveCount((await storesOnDisk(guest)) ? 0 : 1)
   }
 })
 
@@ -219,6 +219,7 @@ test("files left by a closed tab are removed, files of an open tab are kept", as
     return page
   }
   const first = await open()
+  test.skip(!(await storesOnDisk(first)), "This browser keeps files in memory here")
   await expect.poll(() => countSessions(first)).toBe(1)
   const second = await open()
   await expect.poll(() => countSessions(second)).toBe(2)

@@ -72,8 +72,6 @@ jobs:
         if: matrix.browser == 'webkit'
         run: echo "127.0.0.1 guladrop.test" | sudo tee -a /etc/hosts
       - run: npm run e2e -- --project=${{ matrix.browser }}
-        env:
-          BYPASS_MDNS: ${{ matrix.browser == 'webkit' && '1' || '' }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

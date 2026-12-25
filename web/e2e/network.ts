@@ -1,29 +1,20 @@
-import { networkInterfaces } from "node:os"
 import type { Page } from "@playwright/test"
 
-const localAddresses = () =>
-  Object.values(networkInterfaces())
-    .flatMap((addresses) => addresses ?? [])
-    .filter(({ family, internal }) => family === "IPv4" && !internal)
-    .map(({ address }) => address)
-
-// Browsers hide local IP addresses behind mDNS names, which CI machines may be unable to look up.
-// Both pages run on this machine, so its own addresses can stand in for the names.
+// Browsers hide local IP addresses behind mDNS names. WebKit cannot look up the names of another page under
+// Playwright and has no option to turn them off, but both pages run on this machine, so loopback reaches them.
 export async function bypassMdns(page: Page): Promise<void> {
-  await page.addInitScript((addresses) => {
-    const { RTCPeerConnection } = globalThis
-    if (!RTCPeerConnection) return
-    const add: (this: RTCPeerConnection, init?: RTCIceCandidateInit | null) => Promise<void> =
-      RTCPeerConnection.prototype.addIceCandidate
-    RTCPeerConnection.prototype.addIceCandidate = async function (
-      this: RTCPeerConnection,
-      init?: RTCIceCandidateInit | null,
-    ) {
-      const candidate = init?.candidate ?? ""
-      if (!/\S+\.local\b/.test(candidate)) return add.call(this, init)
-      for (const address of addresses) {
-        await add.call(this, { ...init, candidate: candidate.replace(/\S+\.local\b/, address) })
+  await page.addInitScript(() => {
+    if (!globalThis.RTCPeerConnection) return
+    const toLoopback = (text = "") => text.replace(/[\w-]+\.local\b/g, "127.0.0.1")
+
+    globalThis.RTCPeerConnection = class extends RTCPeerConnection {
+      override setRemoteDescription(description: RTCSessionDescriptionInit) {
+        return super.setRemoteDescription({ type: description.type, sdp: toLoopback(description.sdp) })
+      }
+
+      override addIceCandidate(init?: RTCIceCandidateInit | null) {
+        return super.addIceCandidate(init && { ...init, candidate: toLoopback(init.candidate) })
       }
     }
-  }, localAddresses())
+  })
 }

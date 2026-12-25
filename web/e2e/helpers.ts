@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { createReadStream } from "node:fs"
 import { truncate, writeFile } from "node:fs/promises"
-import { type Browser, type BrowserContextOptions, expect, type Page } from "@playwright/test"
+import { type Browser, type BrowserContextOptions, expect, type Page, test } from "@playwright/test"
 import { bypassMdns } from "./network"
 
 export const MEGABYTE = 1024 * 1024
@@ -43,7 +43,7 @@ export async function openPage(browser: Browser, name: string, options?: Browser
   page.on("console", (message) => {
     if (message.type() === "error") console.log(`[${name}] ${message.text()}`)
   })
-  if (process.env.BYPASS_MDNS) await bypassMdns(page)
+  if (test.info().project.name === "webkit") await bypassMdns(page)
   return page
 }
 
@@ -77,8 +77,21 @@ export async function offerFiles(from: Page, to: Page, paths: string[]): Promise
 export async function save(page: Page, name: string): Promise<string> {
   const download = page.waitForEvent("download")
   await page.getByRole("link", { name: `Save ${name}` }).click()
-  expect((await download).suggestedFilename()).toBe(name)
+  // WebKit on Linux suggests underscores for spaces.
+  expect((await download).suggestedFilename().replaceAll("_", " ")).toBe(name)
   return (await download).path()
+}
+
+// Private windows in WebKit have no disk storage, and Playwright only opens private windows.
+export async function storesOnDisk(page: Page): Promise<boolean> {
+  if (test.info().project.name !== "webkit") return page.evaluate(() => isSecureContext)
+  return page.evaluate(async () => {
+    if (!isSecureContext || !("createWritable" in FileSystemFileHandle.prototype)) return false
+    return navigator.storage.getDirectory().then(
+      () => true,
+      () => false,
+    )
+  })
 }
 
 export async function startLargeTransfer(from: Page, to: Page, path: string): Promise<void> {
