@@ -1,6 +1,6 @@
 import { randomFillSync } from "node:crypto"
 import { writeFile } from "node:fs/promises"
-import { expect, type Page, test } from "@playwright/test"
+import { expect, type Page } from "@playwright/test"
 import {
   click,
   copiedBy,
@@ -13,6 +13,7 @@ import {
   startLargeTransfer,
   statusOf,
   storesOnDisk,
+  test,
 } from "./helpers"
 
 const LEFT = "The other device disconnected"

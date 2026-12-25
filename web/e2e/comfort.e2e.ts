@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises"
 import { crc32 } from "node:zlib"
-import { devices, expect, type Page, test } from "@playwright/test"
+import { devices, expect, type Page } from "@playwright/test"
 import { createZip } from "../src/lib/zip"
 import { createRateMeter } from "../src/transfer/rate"
 import {
@@ -14,6 +14,7 @@ import {
   startLargeTransfer,
   statusOf,
   storesOnDisk,
+  test,
 } from "./helpers"
 
 const { defaultBrowserType: _, ...phone } = devices["Pixel 7"]

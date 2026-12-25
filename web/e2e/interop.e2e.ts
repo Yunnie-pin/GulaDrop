@@ -1,7 +1,7 @@
 import { randomFillSync } from "node:crypto"
 import { writeFile } from "node:fs/promises"
-import { expect, test } from "@playwright/test"
-import { click, MEGABYTE, offerFiles, openPair, save, sha256, statusOf } from "./helpers"
+import { expect } from "@playwright/test"
+import { click, MEGABYTE, offerFiles, openPair, save, sha256, statusOf, test } from "./helpers"
 
 test("Chromium and another browser exchange files both ways", async ({
   browser,
