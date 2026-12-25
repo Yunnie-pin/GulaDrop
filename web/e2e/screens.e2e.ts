@@ -87,7 +87,7 @@ test("a phone can share a received file, which then counts as saved", async ({ b
   await expect(guest.getByRole("listitem").filter({ hasText: "foto.png" })).toContainText("saved")
   await expect(guest.getByText("Everything is intact. 1 not saved yet.")).toBeVisible()
   await save(guest, "catatan.txt")
-  await expect(guest.getByText("Everything is intact and saved.")).toBeVisible()
+  await expect(guest.getByText("Everything is intact. Nothing left to save.")).toBeVisible()
   expect(await guest.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 })
 
@@ -105,5 +105,15 @@ for (const [outcome, detail, offered] of [
     await expect(guest.getByRole("listitem")).toContainText(detail)
     await expect(guest.getByRole("button", { name: "Share catatan.txt" })).toHaveCount(offered)
     await expect(guest.getByText("Everything is intact. 1 not saved yet.")).toBeVisible()
+    await save(guest, "catatan.txt")
+    await expect(guest.getByRole("listitem")).toContainText("4 B, saved")
   })
 }
+
+test("a file name cannot break the list of received files", async ({ browser }, info) => {
+  const { host, guest } = await openPair(browser)
+  const paths = ["constructor", "__proto__", "foto.toString"].map((name) => info.outputPath(name))
+  for (const path of paths) await writeFile(path, "gula")
+  await receive(host, guest, paths)
+  await expect(statusOf(guest)).toHaveText("3 files received")
+})

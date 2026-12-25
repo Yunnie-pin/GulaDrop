@@ -161,7 +161,7 @@ const id: Messages = {
     title: `${count} file diterima`,
     detail:
       unsaved === 0
-        ? "Semua utuh dan sudah disimpan."
+        ? "Semua utuh. Tidak ada lagi yang perlu disimpan."
         : `Semua utuh. ${unsaved} belum disimpan. Simpan sebelum menutup halaman.`,
   }),
   textSending: { title: "Mengirim teks", detail: "Menunggu konfirmasi dari perangkat lain." },
@@ -282,7 +282,7 @@ const en: Messages = {
     title: `${plural(count)} received`,
     detail:
       unsaved === 0
-        ? "Everything is intact and saved."
+        ? "Everything is intact. Nothing left to save."
         : `Everything is intact. ${unsaved} not saved yet. Save before closing the page.`,
   }),
   textSending: { title: "Sending text", detail: "Waiting for the other device to confirm." },

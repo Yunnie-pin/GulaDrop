@@ -72,7 +72,7 @@ function FileRow({ file, session }: { file: ReceivedFile; session: Session }) {
   return (
     <Row
       title={file.name}
-      detail={refused ? t.shareRefused : `${formatSize(file.size)}, ${file.saved ? t.saved : t.intact}`}
+      detail={refused && !file.saved ? t.shareRefused : `${formatSize(file.size)}, ${file.saved ? t.saved : t.intact}`}
       lead={<Thumbnail file={file} />}
       below={onPhone && buttons}
     >
