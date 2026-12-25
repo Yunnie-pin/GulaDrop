@@ -20,7 +20,7 @@ func get(t *testing.T, target string, headers map[string]string) *http.Response 
 		"licenses/go.txt":    {Data: []byte("license")},
 		"assets/font.woff2":  {Data: []byte("font")},
 		"assets/style-1.css": {Data: []byte("a{}")},
-	})
+	}, limits{})
 	if err != nil {
 		t.Fatal(err)
 	}

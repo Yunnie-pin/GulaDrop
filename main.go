@@ -14,13 +14,16 @@ import (
 
 func main() {
 	addr := flag.String("addr", ":8080", "address to listen on")
+	var limits limits
+	flag.IntVar(&limits.rooms, "max-rooms", 1000, "how many codes can be open at once")
+	flag.IntVar(&limits.roomsPerAddress, "max-rooms-per-address", 50, "how many of them one IP address can open")
 	flag.Parse()
 
 	frontend, err := web.Files()
 	if err != nil {
 		log.Fatal(err)
 	}
-	server, err := newServer(frontend)
+	server, err := newServer(frontend, limits)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -42,13 +45,13 @@ func main() {
 	log.Fatal(server.Serve(listener))
 }
 
-func newServer(frontend fs.FS) (*http.Server, error) {
+func newServer(frontend fs.FS, limits limits) (*http.Server, error) {
 	page, err := newPage(frontend)
 	if err != nil {
 		return nil, err
 	}
 	mux := http.NewServeMux()
-	mux.Handle("GET /ws", newHub(roomTTL))
+	mux.Handle("GET /ws", newHub(roomTTL, limits))
 	mux.Handle("GET /", page)
 	return &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 2 * time.Minute}, nil
 }

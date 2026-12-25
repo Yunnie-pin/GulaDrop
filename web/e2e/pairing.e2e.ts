@@ -60,6 +60,39 @@ test("the page works within its content security policy", async ({ browser }) =>
   expect(violations).toEqual([])
 })
 
+test("the code appears only once the server knows it", async ({ browser }) => {
+  const host = await openPage(browser, "host")
+  let allow = () => {}
+  const allowed = new Promise<void>((resolve) => {
+    allow = resolve
+  })
+  await host.routeWebSocket(/\/ws\?/, async (socket) => {
+    await allowed
+    socket.connectToServer()
+  })
+  await host.goto("/")
+  await expect(statusOf(host)).toHaveText("Connecting")
+  await expect(host.getByRole("button", { name: "Copy link" })).toHaveCount(0)
+  allow()
+  const guest = await openPage(browser, "guest")
+  await guest.goto(await pairingLink(host))
+  await expectConnected(guest)
+})
+
+test("a full server says so and offers another try", async ({ browser }) => {
+  const page = await openPage(browser, "host")
+  let full = true
+  await page.routeWebSocket(/\/ws\?/, (socket) => {
+    if (full) void socket.close({ code: 4003 })
+    else socket.connectToServer()
+  })
+  await page.goto("/")
+  await expect(statusOf(page)).toHaveText("Too many codes are open")
+  full = false
+  await page.getByRole("link", { name: "Create a code on this device" }).click()
+  await expect(page.getByRole("button", { name: "Copy link" })).toBeVisible()
+})
+
 test("the server never sees the secret or connection details", async ({ browser }) => {
   const traffic: string[] = []
   const guest = await openPage(browser, "guest")

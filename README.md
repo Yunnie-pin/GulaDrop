@@ -118,6 +118,8 @@ drop.example.com {
 
 The two devices still need to be on the same network as each other.
 
+So that one visitor cannot fill up the server, it keeps at most 1000 codes open at once, and 50 per IP address. A code counts until both devices have connected directly or left. Change this with `-max-rooms` and `-max-rooms-per-address`. Behind a reverse proxy, GulaDrop reads the visitor's address from `X-Forwarded-For`, which Caddy and Traefik set by themselves. With nginx, add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, or all visitors share one limit.
+
 ## Development
 
 Requires Go 1.26 and Node.js 24 or newer.
@@ -146,7 +148,8 @@ Before the first `npm run e2e`, run `npx playwright install chromium firefox`. C
 ```
 main.go          Serves the page and the signaling endpoint
 page.go          Serves the built page with security and cache headers
-hub.go           Pairs two devices in a room and passes their messages
+hub.go           Pairs two devices in a room, passes their messages, and limits open rooms
+client.go        Finds the visitor's address, also behind a reverse proxy
 web/
   embed.go       Builds the page into the program
   src/transfer/  Pairing, connection, sending, and receiving; no React

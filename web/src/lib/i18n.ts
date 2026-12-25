@@ -176,6 +176,10 @@ const id: Messages = {
       title: "Tidak bisa tersambung langsung",
       detail: "Pastikan kedua perangkat memakai Wi-Fi yang sama, lalu buat kode baru.",
     },
+    "server-busy": {
+      title: "Terlalu banyak kode terbuka",
+      detail: "Tutup halaman GulaDrop lain yang tidak dipakai, atau coba lagi beberapa menit lagi.",
+    },
     "server-lost": { title: "Server tidak terjangkau", detail: "Periksa koneksi, lalu coba lagi." },
     unsupported: {
       title: "Browser ini tidak didukung",
@@ -284,6 +288,10 @@ const en: Messages = {
     "no-direct": {
       title: "Could not connect directly",
       detail: "Check that both devices are on the same Wi-Fi, then create a new code.",
+    },
+    "server-busy": {
+      title: "Too many codes are open",
+      detail: "Close other GulaDrop pages you are not using, or try again in a few minutes.",
     },
     "server-lost": { title: "Could not reach the server", detail: "Check your connection, then try again." },
     unsupported: {

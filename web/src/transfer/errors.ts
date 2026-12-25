@@ -9,6 +9,7 @@ export type DropErrorCode =
   | "link-expired"
   | "tampered"
   | "no-direct"
+  | "server-busy"
   | "server-lost"
   | "unsupported"
   | "failed"
