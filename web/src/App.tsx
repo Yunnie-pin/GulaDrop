@@ -38,17 +38,17 @@ export function App({ session }: { session: Session }) {
   const t = useMessages()
   const state = useSyncExternalStore(session.subscribe, session.getState)
   const { phase, peer } = state
-  const hasUnsaved = countUnsaved(state) > 0
+  const warnsOnLeave = countUnsaved(state) > 0 && !state.mayLeave
   const info = { pairing: t.expiry, connecting: undefined, connected: t.connectedTo(peer), ended: undefined }[
     phase.name
   ]
 
   useEffect(() => {
-    if (!hasUnsaved) return
+    if (!warnsOnLeave) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener("beforeunload", warn)
     return () => window.removeEventListener("beforeunload", warn)
-  }, [hasUnsaved])
+  }, [warnsOnLeave])
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-350 flex-col gap-6 px-5 pt-4.5 pb-2 md:gap-8 md:px-12 md:py-9">

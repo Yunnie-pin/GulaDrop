@@ -5,7 +5,7 @@ import { QrCode } from "../components/QrCode"
 import { Title } from "../components/Title"
 import { useMessages } from "../lib/i18n"
 
-const isLocal = (hostname: string) => /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/.test(hostname)
+const isLocal = (hostname: string) => /^((.+\.)?localhost\.?|127(\.\d+){3}|\[::1\])$/.test(hostname)
 
 const exampleAddress = ({ protocol, port }: URL) => `${protocol}//192.168.1.5${port && `:${port}`}`
 

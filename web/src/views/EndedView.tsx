@@ -34,9 +34,11 @@ export function EndedView({ session, state, code, wasConnected }: EndedViewProps
         href="/"
         className="max-md:mt-auto md:self-start"
         onClick={(event) => {
+          // With these keys the link opens elsewhere, and this page keeps its files.
+          if (unsaved === 0 || event.ctrlKey || event.metaKey || event.shiftKey) return
           if (confirming) {
-            session.discardReceived()
-          } else if (unsaved > 0) {
+            session.allowLeaving()
+          } else {
             event.preventDefault()
             setWarned(true)
           }

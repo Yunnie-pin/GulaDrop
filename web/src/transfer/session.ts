@@ -34,6 +34,7 @@ export type SessionState = {
   receiving: ActiveTransfer | undefined
   outcome: Outcome | undefined
   received: readonly ReceivedItem[]
+  mayLeave: boolean
   onDisk: boolean
 }
 
@@ -48,7 +49,7 @@ export type Session = {
   cancelSending: () => void
   cancelReceiving: () => void
   markSaved: (id: number) => void
-  discardReceived: () => void
+  allowLeaving: () => void
 }
 
 export const countUnsaved = ({ received }: Pick<SessionState, "received">) =>
@@ -69,6 +70,7 @@ export function startSession(hash: string): Session {
     receiving: undefined,
     outcome: undefined,
     received: [],
+    mayLeave: false,
     onDisk: false,
   }
   const listeners = new Set<() => void>()
@@ -99,8 +101,9 @@ export function startSession(hash: string): Session {
       update({ outcome: { type: "text-received" } })
       sendControl(opened, { type: "text-received", textId: control.textId })
     }
-    // Messages arrive in order, so the last text confirms the ones before it.
-    if (control.type === "text-received" && control.textId === lastTextId) update({ outcome: { type: "text-sent" } })
+    // Messages arrive in order, so the last text confirms the ones before it. A newer outcome stays on screen.
+    if (control.type === "text-received" && control.textId === lastTextId && state.outcome?.type === "text-sending")
+      update({ outcome: { type: "text-sent" } })
   }
 
   const run = async () => {
@@ -182,6 +185,6 @@ export function startSession(hash: string): Session {
     cancelReceiving: () => receiver?.cancel(),
     markSaved: (id) =>
       update({ received: state.received.map((item) => (item.id === id ? { ...item, saved: true } : item)) }),
-    discardReceived: () => update({ received: [] }),
+    allowLeaving: () => update({ mayLeave: true }),
   }
 }
