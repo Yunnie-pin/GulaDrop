@@ -30,3 +30,7 @@ updates:
       interval: weekly
     cooldown:
       default-days: 14
+    ignore:
+      # Odd Node.js versions never become LTS, so move to the next LTS by hand
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
