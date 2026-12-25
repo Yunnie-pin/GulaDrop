@@ -43,6 +43,7 @@ export function connect({ secret, role, onPeer, onInterrupted }: ConnectOptions)
     let timer: number | undefined
     let queue = Promise.resolve()
     let settled = false
+    const candidates = { local: 0, remote: 0 }
 
     const fail = (error: DropError) => {
       if (settled) return
@@ -60,7 +61,12 @@ export function connect({ secret, role, onPeer, onInterrupted }: ConnectOptions)
     const startTimer = () => {
       if (timer !== undefined) return
       onPeer()
-      timer = window.setTimeout(() => fail(new DropError("no-direct")), CONNECT_TIMEOUT_MS)
+      timer = window.setTimeout(() => {
+        console.error(
+          `No direct connection: ICE ${peer.iceConnectionState}, ${candidates.local} local and ${candidates.remote} remote candidates`,
+        )
+        fail(new DropError("no-direct"))
+      }, CONNECT_TIMEOUT_MS)
     }
 
     const sendDescription = async () => {
@@ -90,6 +96,7 @@ export function connect({ secret, role, onPeer, onInterrupted }: ConnectOptions)
 
     const handlePeer = async (signal: Signal) => {
       if (signal.type === "candidate") {
+        candidates.remote += 1
         await peer.addIceCandidate(signal.candidate)
         return
       }
@@ -99,7 +106,9 @@ export function connect({ secret, role, onPeer, onInterrupted }: ConnectOptions)
     }
 
     peer.addEventListener("icecandidate", ({ candidate }) => {
-      if (candidate) send({ type: "candidate", candidate: candidate.toJSON() })
+      if (!candidate) return
+      candidates.local += 1
+      send({ type: "candidate", candidate: candidate.toJSON() })
     })
     if (role === "guest") peer.addEventListener("datachannel", ({ channel }) => attachChannel(channel))
     peer.addEventListener("connectionstatechange", () => {

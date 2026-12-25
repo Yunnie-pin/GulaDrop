@@ -1,26 +1,105 @@
-# GulaDrop
+<div align="center">
 
-Send files between two devices on the same Wi-Fi, straight from browser to browser. No account, and files never pass through the server.
+<h1><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/banner-light.svg">
+  <img src="docs/banner-dark.svg" width="100%" alt="GulaDrop: send files and text straight from one browser to another">
+</picture></h1>
 
-Once connected, both devices can send files and text, even at the same time. The interface is in Indonesian and English, with light and dark modes.
+Scan a QR code and send. No app to install on your phone, no account,<br>
+and your files never pass through a server.
+
+[![CI](https://img.shields.io/github/actions/workflow/status/Yunnie-pin/GulaDrop/ci.yml?branch=main&label=CI&style=flat-square&labelColor=2a1458)](https://github.com/Yunnie-pin/GulaDrop/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Yunnie-pin/GulaDrop?style=flat-square&labelColor=2a1458&color=6a3fd0)](https://github.com/Yunnie-pin/GulaDrop/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-ffb3cf?style=flat-square&labelColor=2a1458)](LICENSE)
+
+[Run it](#run-it) · [How it works](#how-it-works) · [Host it](#host-it) · [Development](#development) · [Contributing](CONTRIBUTING.md)
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/transfer-light.webp">
+  <img src="docs/transfer-dark.webp" width="100%" alt="A laptop sending a video to a phone: six of ten sugar cubes are full, and text from the phone waits to be copied">
+</picture>
+
+</div>
+
+## Features
+
+- **Both ways at once**: either device can send files or text, even while receiving
+- **You decide**: nothing is sent until the receiver accepts, and either side can cancel midway
+- **Checked on arrival**: every file is verified with SHA-256
+- **Large files**: over HTTPS, files go to disk while they arrive instead of filling up memory
+- **One program**: a single 7 MB file with the page built in, or a 10 MB Docker image
+- **Indonesian and English**, with light and dark modes
+
+<table>
+<tr>
+<td width="33%"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/offer-light.webp">
+  <img src="docs/offer-dark.webp" width="100%" alt="Phone asking whether to accept three files from the laptop">
+</picture></td>
+<td width="33%"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/received-light.webp">
+  <img src="docs/received-dark.webp" width="100%" alt="Phone listing three received files, each with a Save button">
+</picture></td>
+<td width="33%"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/text-light.webp">
+  <img src="docs/text-dark.webp" width="100%" alt="Phone with a message typed and a Send text button">
+</picture></td>
+</tr>
+<tr>
+<td align="center"><sub><b>Accept</b> or decline an offer</sub></td>
+<td align="center"><sub><b>Save</b> what arrived</sub></td>
+<td align="center"><sub><b>Send text</b> to copy elsewhere</sub></td>
+</tr>
+</table>
 
 ## Run it
 
-GulaDrop is one program with the page built in. Start it on a computer in your network:
+Start GulaDrop on one computer. The other device only needs a browser on the same Wi-Fi.
 
-| Way     | Command                                                    |
-| ------- | ---------------------------------------------------------- |
-| Program | Download it from the [releases](https://github.com/Yunnie-pin/GulaDrop/releases) and run it |
-| Docker  | `docker run -p 8080:8080 ghcr.io/yunnie-pin/guladrop`      |
-| Source  | See [Development](#development)                            |
+**Program**: download the file for your system from the [releases](https://github.com/Yunnie-pin/GulaDrop/releases) and run it. On macOS and Linux, make it executable first with `chmod +x`.
 
-Open `http://<your computer's IP>:8080`, not `localhost`, so the QR code works on the other device. The program prints this address when it starts; in Docker it can only see the container's address. Scan the code, choose files, then accept them on the other device.
+**Docker**:
 
-Use `-addr` to listen elsewhere, such as `guladrop -addr :9000`.
+```bash
+docker run -p 8080:8080 ghcr.io/yunnie-pin/guladrop
+```
 
-### On the internet
+Then:
 
-Put GulaDrop behind a reverse proxy with HTTPS that supports WebSocket and keeps the `Host` header. With [Caddy](https://caddyserver.com):
+1. On the computer, open `http://<its IP address>:8080`. The program prints this address when it starts. `localhost` does not work here, because the phone could not open it.
+2. Scan the QR code with the phone camera.
+3. Choose files on either device, and accept them on the other.
+
+Port 8080 taken? Run `guladrop -addr :9000`, or use `-p 9000:8080` with Docker.
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/flow-light.svg">
+  <img src="docs/flow-dark.svg" width="100%" alt="The server only passes sealed pairing messages between laptop and phone; files and text go directly between them">
+</picture>
+
+1. The first device creates a random 128-bit secret and puts it in the QR code. It sits in the URL fragment, which browsers never send to the server.
+2. Both devices derive a room ID and an encryption key from the secret. The server only learns the room ID.
+3. The server passes the connection details between the devices, encrypted with XChaCha20-Poly1305, so it cannot read or change them.
+4. Files and text go directly between the browsers over WebRTC, which encrypts them too.
+
+A code works for one pair only. It stops working when either device leaves, or after 10 minutes.
+
+> [!IMPORTANT]
+> Whoever scans the code first becomes the other device, so show it only to someone you trust. The server delivers the page itself, so use one you trust as well. [SECURITY.md](SECURITY.md) lists what GulaDrop does and does not protect against.
+
+## Good to know
+
+- **Same network only.** Files go directly between the devices, and there is no relay for networks that block this, such as some guest Wi-Fi.
+- **Large files over plain `http://`** may stay in the browser's memory, because browsers only allow disk storage over HTTPS or on `localhost`. GulaDrop warns before you accept more than 500 MB this way.
+- **Save before closing the page.** Received files are removed the next time GulaDrop is opened.
+- **If the connection drops**, files that already arrived can still be saved. Unfinished ones have to be sent again.
+- **iPhone Lockdown Mode** turns WebRTC off, so GulaDrop does not work there.
+
+## Host it
+
+To reach GulaDrop by name, put it behind a reverse proxy with HTTPS that supports WebSocket and keeps the `Host` header. With [Caddy](https://caddyserver.com):
 
 ```
 drop.example.com {
@@ -28,36 +107,11 @@ drop.example.com {
 }
 ```
 
-Both devices still need to be on the same network, because files go directly between them.
-
-## How it works
-
-1. The first device creates a random 128-bit secret and shows it as a QR code. The secret sits in the URL fragment, which browsers never send to the server.
-2. Both devices derive a room ID and an encryption key from the secret. The server only learns the room ID.
-3. The Go server passes the connection details between the two devices over WebSocket. They are encrypted with XChaCha20-Poly1305, so the server cannot read or change them.
-4. The file goes directly between the browsers over a WebRTC data channel, and the receiver checks its SHA-256 hash.
-
-Nothing is sent until the receiver accepts, and either side can cancel midway.
-
-A link works for one pair only. It stops working when either device leaves, or after 10 minutes.
-
-Anyone who sees the QR code before the other device scans it can take its place, so show it only to the person you trust. The server also has to deliver the page itself honestly: use a server you trust, over HTTPS when it is on the internet.
-
-If the connection drops, files that already arrived can still be saved.
-
-## Large files
-
-Over HTTPS or on `localhost`, received files are written to the browser's private storage on disk, so memory use stays low. They are removed the next time GulaDrop is opened after the tab closes, so save them first.
-
-Over plain `http://`, browsers turn that storage off and received files may stay in memory. The page warns before accepting more than 500 MB.
-
-## Browsers
-
-The tests transfer files in Chromium and Firefox, and between the two. CI also runs them in WebKit, the engine behind Safari. Lockdown Mode on iPhone turns WebRTC off, so GulaDrop does not work there.
+The two devices still need to be on the same network as each other.
 
 ## Development
 
-Requires Go 1.26 and Node.js 24 or newer. Build and run everything:
+Requires Go 1.26 and Node.js 24 or newer.
 
 ```bash
 npm --prefix web ci
@@ -65,20 +119,38 @@ npm --prefix web run build
 go run .
 ```
 
-While changing the page, run `go run .` in the root and `npm run dev` in `web/`.
+While changing the page, keep `go run .` running and start `npm run dev` in `web/`.
 
-| Command                       | Description                                 |
-| ----------------------------- | ------------------------------------------- |
-| `go test ./...`               | Test the signaling server                   |
-| `npm run lint`                | Check the frontend with Biome               |
-| `npm run typecheck`           | Run the TypeScript compiler                 |
-| `npm run e2e`                 | Transfer real files between browsers        |
-| `sh scripts/build-release.sh` | Build the program for every platform        |
+| Command                       | Where  | Description                          |
+| ----------------------------- | ------ | ------------------------------------ |
+| `go test ./...`               | root   | Test the signaling server            |
+| `sh scripts/build-release.sh` | root   | Build the program for every platform |
+| `npm run lint`                | `web/` | Check the frontend with Biome        |
+| `npm run typecheck`           | `web/` | Run the TypeScript compiler          |
+| `npm run e2e`                 | `web/` | Transfer real files between browsers |
 
-The `npm` commands run in `web/`. Before the first `npm run e2e`, run `npx playwright install chromium firefox`.
+Before the first `npm run e2e`, run `npx playwright install chromium firefox`. CI runs the same tests in Chromium, Firefox, and WebKit, the engine behind Safari.
+
+<details>
+<summary><b>Project structure</b></summary>
+
+```
+main.go          Serves the page and the signaling endpoint
+hub.go           Pairs two devices in a room and passes their messages
+web/
+  embed.go       Builds the page into the program
+  src/transfer/  Pairing, connection, sending, and receiving; no React
+  src/views/     One file per screen
+  src/lib/       Language, theme, and copying
+  e2e/           Playwright tests
+```
+
+</details>
 
 Pushing a tag such as `v0.1.0` publishes the programs as a GitHub release and the image to the GitHub container registry.
 
-The frontend uses React and Tailwind CSS. The transfer code in `web/src/transfer` does not depend on either.
+Built with Go, React, Tailwind CSS, and [noble](https://paulmillr.com/noble/) cryptography.
 
-The Fredoka font is bundled under the SIL Open Font License.
+## License
+
+[MIT](LICENSE). The licenses of bundled software and the Fredoka font are served with the page under `/licenses/`.

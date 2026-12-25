@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { createPairing, createSecret, secretFromHash } from "../src/transfer/pairing"
-import { openHost, pairingLink, statusOf } from "./helpers"
+import { expectConnected, openHost, openPage, pairingLink, statusOf } from "./helpers"
 
 const ALTERED = "Connecting was stopped"
 
@@ -42,7 +42,7 @@ test.describe("sealed messages", () => {
 
 test("the server never sees the secret or connection details", async ({ browser }) => {
   const traffic: string[] = []
-  const guest = await (await browser.newContext()).newPage()
+  const guest = await openPage(browser, "guest")
   guest.on("request", (request) => traffic.push(request.url()))
   guest.on("websocket", (socket) => {
     traffic.push(socket.url())
@@ -52,7 +52,7 @@ test("the server never sees the secret or connection details", async ({ browser 
   })
   const { page, link } = await openHost(browser)
   await guest.goto(link)
-  await expect(statusOf(page)).toHaveText("Ready to send")
+  await expectConnected(page)
 
   const secret = secretFromHash(new URL(link).hash) ?? ""
   const seen = traffic.filter((entry) => !entry.includes("#")).join("\n")

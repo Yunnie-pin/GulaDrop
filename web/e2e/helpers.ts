@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { createReadStream } from "node:fs"
 import { truncate, writeFile } from "node:fs/promises"
 import { type Browser, type BrowserContextOptions, expect, type Page } from "@playwright/test"
+import { bypassMdns } from "./network"
 
 export const MEGABYTE = 1024 * 1024
 export const INSECURE_ORIGIN = "http://guladrop.test:4180"
@@ -37,11 +38,12 @@ export async function copiedBy(page: Page, press: () => Promise<void>): Promise<
 
 export const pairingLink = (page: Page) => copiedBy(page, () => page.getByRole("button", { name: "Copy link" }).click())
 
-async function openPage(browser: Browser, name: string, options?: BrowserContextOptions): Promise<Page> {
+export async function openPage(browser: Browser, name: string, options?: BrowserContextOptions): Promise<Page> {
   const page = await (await browser.newContext(options)).newPage()
   page.on("console", (message) => {
     if (message.type() === "error") console.log(`[${name}] ${message.text()}`)
   })
+  if (process.env.BYPASS_MDNS) await bypassMdns(page)
   return page
 }
 
@@ -50,6 +52,9 @@ export async function openHost(browser: Browser, origin = "", options?: BrowserC
   await page.goto(`${origin}/`)
   return { page, link: await pairingLink(page) }
 }
+
+// Waits longer than the app does, so a failure shows its reason instead of "Connecting".
+export const expectConnected = (page: Page) => expect(statusOf(page)).toHaveText("Ready to send", { timeout: 20_000 })
 
 export async function openPair(
   browser: Browser,
@@ -60,7 +65,7 @@ export async function openPair(
   const { page: host, link } = await openHost(browser, origin)
   const guest = await openPage(guestBrowser, "guest", guestOptions)
   await guest.goto(link)
-  for (const page of [host, guest]) await expect(statusOf(page)).toHaveText("Ready to send")
+  for (const page of [host, guest]) await expectConnected(page)
   return { host, guest, link }
 }
 

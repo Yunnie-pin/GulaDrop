@@ -4,5 +4,6 @@ import { defineConfig } from "vite"
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: { license: { fileName: "licenses/web.md" } },
   server: { proxy: { "/ws": { target: "http://localhost:8080", ws: true } } },
 })

@@ -1,0 +1,41 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include the message on the screen and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: sender
+    attributes:
+      label: Sending device and browser
+      placeholder: Windows 11, Chrome 150
+    validations:
+      required: true
+  - type: input
+    id: receiver
+    attributes:
+      label: Receiving device and browser
+      placeholder: iPhone 17, Safari 27
+    validations:
+      required: true
+  - type: dropdown
+    id: address
+    attributes:
+      label: How was the page opened?
+      options: ["http://", "https://", localhost]
+    validations:
+      required: true
+  - type: input
+    id: size
+    attributes:
+      label: Number and size of the files
+  - type: textarea
+    id: console
+    attributes:
+      label: Errors in the browser console
+      render: text
