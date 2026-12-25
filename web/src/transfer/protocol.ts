@@ -15,7 +15,11 @@ export type TransferControl = { id: number } & (
   | { type: "cancel" }
 )
 
-export type Control = TransferControl | { type: "hello"; device: Device } | { type: "text"; text: string }
+export type Control =
+  | TransferControl
+  | { type: "hello"; device: Device }
+  | { type: "text"; textId: number; text: string }
+  | { type: "text-received"; textId: number }
 
 export const totalSize = (files: readonly FileInfo[]) => files.reduce((total, { size }) => total + size, 0)
 

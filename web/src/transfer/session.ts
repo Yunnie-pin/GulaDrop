@@ -15,13 +15,15 @@ export type Phase =
 
 export type ActiveTransfer = { files: readonly FileInfo[]; accepted: boolean; bytes: number }
 
-type ReceivedContent = { type: "text"; text: string } | { type: "file"; name: string; size: number; url: string }
+type ReceivedContent =
+  | { type: "text"; text: string }
+  | { type: "file"; name: string; size: number; url: string; saved: boolean }
 
 export type ReceivedItem = { id: number } & ReceivedContent
 
 export type Outcome =
   | { type: "sent" | "received"; count: number }
-  | { type: "text-sent" | "text-received" }
+  | { type: "text-sending" | "text-sent" | "text-received" }
   | { type: "stopped"; code: DropErrorCode }
 
 export type SessionState = {
@@ -32,6 +34,7 @@ export type SessionState = {
   receiving: ActiveTransfer | undefined
   outcome: Outcome | undefined
   received: readonly ReceivedItem[]
+  mayLeave: boolean
   onDisk: boolean
 }
 
@@ -45,7 +48,12 @@ export type Session = {
   decline: () => void
   cancelSending: () => void
   cancelReceiving: () => void
+  markSaved: (id: number) => void
+  allowLeaving: () => void
 }
+
+export const countUnsaved = ({ received }: Pick<SessionState, "received">) =>
+  received.filter((item) => item.type === "file" && !item.saved).length
 
 const thisDevice = (): Device => (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? "phone" : "laptop")
 
@@ -62,6 +70,7 @@ export function startSession(hash: string): Session {
     receiving: undefined,
     outcome: undefined,
     received: [],
+    mayLeave: false,
     onDisk: false,
   }
   const listeners = new Set<() => void>()
@@ -70,6 +79,7 @@ export function startSession(hash: string): Session {
   let sendingControl: AbortController | undefined
   // Both sides start transfers, so the host counts odd IDs and the guest even ones.
   let nextTransferId = role === "host" ? 1 : 2
+  let lastTextId = 0
 
   const update = (patch: Partial<SessionState>) => {
     state = { ...state, ...patch }
@@ -84,12 +94,16 @@ export function startSession(hash: string): Session {
   const addReceived = (item: ReceivedContent) =>
     update({ received: [{ ...item, id: state.received.length }, ...state.received] })
 
-  const handle = (control: Control) => {
+  const handle = (opened: RTCDataChannel, control: Control) => {
     if (control.type === "hello") update({ peer: control.device })
     if (control.type === "text") {
       addReceived({ type: "text", text: control.text })
       update({ outcome: { type: "text-received" } })
+      sendControl(opened, { type: "text-received", textId: control.textId })
     }
+    // Messages arrive in order, so the last text confirms the ones before it. A newer outcome stays on screen.
+    if (control.type === "text-received" && control.textId === lastTextId && state.outcome?.type === "text-sending")
+      update({ outcome: { type: "text-sent" } })
   }
 
   const run = async () => {
@@ -105,13 +119,14 @@ export function startSession(hash: string): Session {
     receiver = createReceiver(opened, storage, hasher, {
       onOffer: (files) => update({ receiving: { files, accepted: false, bytes: 0 } }),
       onProgress: (bytes) => progress("receiving", { bytes }),
-      onFile: ({ name, size }, blob) => addReceived({ type: "file", name, size, url: URL.createObjectURL(blob) }),
+      onFile: ({ name, size }, blob) =>
+        addReceived({ type: "file", name, size, url: URL.createObjectURL(blob), saved: false }),
       onDone: () =>
         update({ receiving: undefined, outcome: { type: "received", count: state.receiving?.files.length ?? 0 } }),
       onStop: ({ code }) => update({ receiving: undefined, outcome: { type: "stopped", code } }),
     })
     opened.addEventListener("message", ({ data }: MessageEvent<string | ArrayBuffer>) => {
-      if (typeof data === "string") handle(JSON.parse(data) as Control)
+      if (typeof data === "string") handle(opened, JSON.parse(data) as Control)
     })
     opened.addEventListener("close", () =>
       update({ phase: { name: "ended", code: "peer-left", wasConnected: true }, interrupted: false }),
@@ -154,8 +169,9 @@ export function startSession(hash: string): Session {
     },
     sendText: (text) => {
       if (!channel || text.trim() === "") return
-      sendControl(channel, { type: "text", text: text.slice(0, MAX_TEXT_LENGTH) })
-      update({ outcome: { type: "text-sent" } })
+      lastTextId += 1
+      update({ outcome: { type: "text-sending" } })
+      sendControl(channel, { type: "text", textId: lastTextId, text: text.slice(0, MAX_TEXT_LENGTH) })
     },
     accept: () => {
       progress("receiving", { accepted: true })
@@ -167,5 +183,8 @@ export function startSession(hash: string): Session {
     },
     cancelSending: () => sendingControl?.abort(),
     cancelReceiving: () => receiver?.cancel(),
+    markSaved: (id) =>
+      update({ received: state.received.map((item) => (item.id === id ? { ...item, saved: true } : item)) }),
+    allowLeaving: () => update({ mayLeave: true }),
   }
 }

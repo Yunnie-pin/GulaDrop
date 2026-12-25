@@ -10,11 +10,14 @@ import type { ActiveTransfer, Session, SessionState } from "../transfer/session"
 
 const hasFiles = ({ dataTransfer }: DragEvent) => dataTransfer.types.includes("Files")
 
-const droppedFiles = ({ dataTransfer }: DragEvent) =>
-  [...dataTransfer.items]
-    .filter((item) => !item.webkitGetAsEntry()?.isDirectory)
-    .map((item) => item.getAsFile())
-    .filter((file) => file !== null)
+function readDrop({ dataTransfer }: DragEvent) {
+  const items = [...dataTransfer.items].filter(({ kind }) => kind === "file")
+  const files = items.filter((item) => !item.webkitGetAsEntry()?.isDirectory)
+  return {
+    files: files.map((item) => item.getAsFile()).filter((file) => file !== null),
+    hasFolders: files.length < items.length,
+  }
+}
 
 type ConnectedViewProps = { session: Session; state: SessionState; onWrite: () => void }
 
@@ -22,6 +25,7 @@ export function ConnectedView({ session, state, onWrite }: ConnectedViewProps) {
   const t = useMessages()
   const formatSize = useFormatSize()
   const [dragging, setDragging] = useState(false)
+  const [foldersSkipped, setFoldersSkipped] = useState(false)
   const { sending, receiving, interrupted, outcome, peer } = state
 
   const status = (kind: "sending" | "receiving", transfer: ActiveTransfer, onCancel: () => void) => {
@@ -57,6 +61,9 @@ export function ConnectedView({ session, state, onWrite }: ConnectedViewProps) {
         />
       )}
       {interrupted && <Note>{t.interrupted.advice}</Note>}
+      <div role="alert" className="empty:hidden">
+        {foldersSkipped && <Note>{t.foldersSkipped}</Note>}
+      </div>
       <div className="flex flex-1 flex-col gap-6 md:flex-row md:gap-10">
         <section
           aria-label={t.dropHere}
@@ -74,18 +81,28 @@ export function ConnectedView({ session, state, onWrite }: ConnectedViewProps) {
             if (!hasFiles(event)) return
             event.preventDefault()
             setDragging(false)
-            session.sendFiles(droppedFiles(event))
+            const { files, hasFolders } = readDrop(event)
+            setFoldersSkipped(hasFolders)
+            session.sendFiles(files)
           }}
         >
           <h2 className="hidden w-full text-center text-[28px] font-semibold md:block">{t.dropHere}</h2>
-          <FileButton variant="primary" icon={Plus} disabled={sending !== undefined} onFiles={session.sendFiles}>
+          <FileButton
+            variant="primary"
+            icon={Plus}
+            disabled={sending !== undefined}
+            onFiles={(files) => {
+              setFoldersSkipped(false)
+              session.sendFiles(files)
+            }}
+          >
             {t.pickFiles}
           </FileButton>
           <Button icon={Type} onClick={onWrite}>
             {t.writeText}
           </Button>
         </section>
-        <ReceivedList received={state.received} peer={peer} />
+        <ReceivedList received={state.received} peer={peer} onSave={session.markSaved} />
       </div>
     </>
   )
