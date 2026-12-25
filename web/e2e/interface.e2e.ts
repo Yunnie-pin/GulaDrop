@@ -1,0 +1,80 @@
+import { writeFile } from "node:fs/promises"
+import { devices, expect, type Page, test } from "@playwright/test"
+import { click, offerFiles, openPair, statusOf } from "./helpers"
+
+const { defaultBrowserType: _, ...phone } = devices["Pixel 7"]
+
+const expectNoSidewaysScroll = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+
+test("the language follows the browser, can be switched, and is remembered", async ({ browser }) => {
+  const page = await (await browser.newContext({ locale: "id-ID" })).newPage()
+  await page.goto("/")
+  await expect(statusOf(page)).toHaveText("Menunggu perangkat lain")
+  await expect(page.locator("html")).toHaveAttribute("lang", "id")
+  await click(page, "en")
+  await expect(statusOf(page)).toHaveText("Waiting for the other device")
+  await page.reload()
+  await expect(statusOf(page)).toHaveText("Waiting for the other device")
+})
+
+test("dark mode follows the system, can be switched, and is remembered", async ({ browser }) => {
+  const page = await (await browser.newContext({ colorScheme: "dark" })).newPage()
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  await page.goto("/")
+  expect(await background()).toBe("rgb(33, 16, 74)")
+  await click(page, "Switch to light mode")
+  expect(await background()).toBe("rgb(255, 179, 207)")
+  await page.reload()
+  expect(await background()).toBe("rgb(255, 179, 207)")
+})
+
+test("switching language mid-connection keeps the connection", async ({ browser }) => {
+  const { host } = await openPair(browser)
+  await click(host, "id")
+  await expect(statusOf(host)).toHaveText("Siap mengirim")
+})
+
+test("a phone is recognized, and every screen fits its width", async ({ browser }, info) => {
+  const name = `${"nama-file-yang-sangat-panjang-".repeat(6)}.txt`
+  const path = info.outputPath("long.txt")
+  await writeFile(path, "x")
+  const { host, guest } = await openPair(browser, "", phone)
+  await expect(host.getByText("Connected to the phone").first()).toBeVisible()
+  await expect(guest.getByText("Connected to the laptop").last()).toBeVisible()
+  await expectNoSidewaysScroll(guest)
+
+  await host.getByLabel("Choose files").setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("x") })
+  await expect(statusOf(guest)).toHaveText("The laptop wants to send 1 file")
+  await expectNoSidewaysScroll(guest)
+  await click(guest, "Accept")
+  await expect(statusOf(guest)).toHaveText("1 file received")
+  await expectNoSidewaysScroll(guest)
+  await click(host, "Write text")
+  await host.getByLabel("Text to send").fill("x".repeat(500))
+  await click(host, "Send text")
+  await expect(statusOf(guest)).toHaveText("Text received")
+  await expectNoSidewaysScroll(guest)
+  await click(guest, "Write text")
+  await expectNoSidewaysScroll(guest)
+  await click(guest, "Back")
+  await offerFiles(guest, host, [path])
+})
+
+test("a browser without WebRTC is told so", async ({ page }) => {
+  await page.addInitScript(() => Reflect.deleteProperty(globalThis, "RTCPeerConnection"))
+  await page.goto("/")
+  await expect(statusOf(page)).toHaveText("This browser is not supported")
+})
+
+test("files can be dropped onto the page", async ({ browser }) => {
+  const { host, guest } = await openPair(browser)
+  const data = await host.evaluateHandle(() => {
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(["gula"], "dropped.txt"))
+    return transfer
+  })
+  await host.getByRole("region", { name: "Drop files here" }).dispatchEvent("drop", { dataTransfer: data })
+  await click(guest, "Accept")
+  await expect(guest.getByRole("link", { name: "Save dropped.txt" })).toBeVisible()
+})

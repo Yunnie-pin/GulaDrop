@@ -1,0 +1,62 @@
+@import "tailwindcss";
+@import "@fontsource-variable/fredoka";
+
+:root {
+  --page: #ffb3cf;
+  --ink: #2a1458;
+  --text: #2a1458;
+  --card: #ffffff;
+  --cube: #ffffff;
+  --seam: #2a1458;
+  --primary: #6a3fd0;
+  --on-primary: #ffffff;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --page: #21104a;
+  --ink: #ffb3cf;
+  --text: #fff1f6;
+  --card: #351c70;
+  --cube: #ffb3cf;
+  --seam: #2a1458;
+  --primary: #ffb3cf;
+  --on-primary: #2a1458;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-ink: var(--ink);
+  --color-text: var(--text);
+  --color-card: var(--card);
+  --color-cube: var(--cube);
+  --color-seam: var(--seam);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --font-sans: "Fredoka Variable", ui-rounded, system-ui, sans-serif;
+}
+
+@utility outline-hand {
+  border: 3px solid var(--ink);
+  border-radius: 24px 18px 26px 16px / 18px 26px 16px 24px;
+}
+
+@utility outline-hand-lg {
+  border: 4px solid var(--ink);
+  border-radius: 40px 32px 44px 30px / 32px 44px 30px 40px;
+}
+
+@layer base {
+  body {
+    background: var(--page);
+    color: var(--text);
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible,
+  .has-focus-ring:has(:focus-visible) {
+    outline: 3px solid var(--text);
+    outline-offset: 3px;
+  }
+}

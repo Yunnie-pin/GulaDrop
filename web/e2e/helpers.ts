@@ -1,0 +1,86 @@
+import { createHash } from "node:crypto"
+import { createReadStream } from "node:fs"
+import { truncate, writeFile } from "node:fs/promises"
+import { type Browser, type BrowserContextOptions, expect, type Page } from "@playwright/test"
+
+export const MEGABYTE = 1024 * 1024
+export const INSECURE_ORIGIN = "http://guladrop.test:4180"
+
+export const statusOf = (page: Page) => page.getByRole("status")
+export const click = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click()
+
+export async function sha256(path: string): Promise<string> {
+  const hash = createHash("sha256")
+  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)
+  return hash.digest("hex")
+}
+
+export async function writeEmptyFile(path: string, bytes: number): Promise<void> {
+  await writeFile(path, "")
+  await truncate(path, bytes)
+}
+
+// Reads what a button copies without touching the clipboard that parallel tests share.
+export async function copiedBy(page: Page, press: () => Promise<void>): Promise<string> {
+  await page.evaluate(() => {
+    document.documentElement.dataset.copied = ""
+    const record = (text: string) => {
+      document.documentElement.dataset.copied = text
+    }
+    if (navigator.clipboard) navigator.clipboard.writeText = async (text) => record(text)
+    else document.addEventListener("copy", () => record((document.activeElement as HTMLTextAreaElement).value))
+  })
+  await press()
+  await expect(page.locator("html")).not.toHaveAttribute("data-copied", "")
+  return (await page.locator("html").getAttribute("data-copied")) ?? ""
+}
+
+export const pairingLink = (page: Page) => copiedBy(page, () => page.getByRole("button", { name: "Copy link" }).click())
+
+async function openPage(browser: Browser, name: string, options?: BrowserContextOptions): Promise<Page> {
+  const page = await (await browser.newContext(options)).newPage()
+  page.on("console", (message) => {
+    if (message.type() === "error") console.log(`[${name}] ${message.text()}`)
+  })
+  return page
+}
+
+export async function openHost(browser: Browser, origin = "", options?: BrowserContextOptions) {
+  const page = await openPage(browser, "host", options)
+  await page.goto(`${origin}/`)
+  return { page, link: await pairingLink(page) }
+}
+
+export async function openPair(
+  browser: Browser,
+  origin = "",
+  guestOptions?: BrowserContextOptions,
+  guestBrowser = browser,
+) {
+  const { page: host, link } = await openHost(browser, origin)
+  const guest = await openPage(guestBrowser, "guest", guestOptions)
+  await guest.goto(link)
+  for (const page of [host, guest]) await expect(statusOf(page)).toHaveText("Ready to send")
+  return { host, guest, link }
+}
+
+export async function offerFiles(from: Page, to: Page, paths: string[]): Promise<void> {
+  await from.getByLabel("Choose files").setInputFiles(paths)
+  await expect(to.getByRole("button", { name: "Accept" })).toBeVisible()
+}
+
+export async function save(page: Page, name: string): Promise<string> {
+  const download = page.waitForEvent("download")
+  await page.getByRole("link", { name: `Save ${name}` }).click()
+  expect((await download).suggestedFilename()).toBe(name)
+  return (await download).path()
+}
+
+export async function startLargeTransfer(from: Page, to: Page, path: string): Promise<void> {
+  await writeEmptyFile(path, 300 * MEGABYTE)
+  await offerFiles(from, to, [path])
+  await click(to, "Accept")
+  await expect
+    .poll(async () => Number(await from.getByRole("progressbar").getAttribute("aria-valuenow")), { intervals: [20] })
+    .toBeGreaterThan(0)
+}

@@ -1,0 +1,55 @@
+import { useState, useSyncExternalStore } from "react"
+import { Header } from "./components/Header"
+import { Status } from "./components/Status"
+import { announce } from "./lib/describe"
+import { useMessages } from "./lib/i18n"
+import type { Session, SessionState } from "./transfer/session"
+import { ConnectedView } from "./views/ConnectedView"
+import { EndedView } from "./views/EndedView"
+import { OfferView } from "./views/OfferView"
+import { PairingView } from "./views/PairingView"
+import { TextView } from "./views/TextView"
+
+function View({ session, state }: { session: Session; state: SessionState }) {
+  const t = useMessages()
+  const [writing, setWriting] = useState(false)
+  const [draft, setDraft] = useState("")
+  const { phase, receiving } = state
+
+  if (phase.name === "pairing") return <PairingView link={phase.link} />
+  if (phase.name === "connecting")
+    return <Status title={t.connecting.title} detail={t.connecting.detail} fraction={0} />
+  if (phase.name === "ended") return <EndedView state={state} code={phase.code} wasConnected={phase.wasConnected} />
+  if (receiving && !receiving.accepted)
+    return <OfferView session={session} peer={state.peer} files={receiving.files} onDisk={state.onDisk} />
+  if (writing) {
+    const send = () => {
+      session.sendText(draft)
+      setDraft("")
+      setWriting(false)
+    }
+    return <TextView draft={draft} onDraft={setDraft} onBack={() => setWriting(false)} onSend={send} />
+  }
+  return <ConnectedView session={session} state={state} onWrite={() => setWriting(true)} />
+}
+
+export function App({ session }: { session: Session }) {
+  const t = useMessages()
+  const state = useSyncExternalStore(session.subscribe, session.getState)
+  const { phase, peer } = state
+  const info = { pairing: t.expiry, connecting: undefined, connected: t.connectedTo(peer), ended: undefined }[
+    phase.name
+  ]
+
+  return (
+    <div className="mx-auto flex min-h-dvh w-full max-w-350 flex-col gap-6 px-5 pt-4.5 pb-2 md:gap-8 md:px-12 md:py-9">
+      <Header info={info} />
+      <p role="status" className="sr-only">
+        {announce(t, state)}
+      </p>
+      <main className="flex flex-1 flex-col gap-6 md:gap-8">
+        <View session={session} state={state} />
+      </main>
+    </div>
+  )
+}

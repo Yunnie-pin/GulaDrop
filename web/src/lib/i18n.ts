@@ -1,0 +1,268 @@
+import type { DropErrorCode } from "../transfer/errors"
+import type { Device } from "../transfer/protocol"
+import { createPreference } from "./preference"
+
+export const LOCALES = ["id", "en"] as const
+
+export type Locale = (typeof LOCALES)[number]
+
+export type Notice = { title: string; detail: string }
+
+export type Messages = {
+  language: string
+  themeToLight: string
+  themeToDark: string
+  invite: Notice
+  private: string
+  waiting: string
+  expiry: string
+  qrLabel: string
+  copyLink: string
+  copy: string
+  copied: string
+  connecting: Notice
+  connectedTo: (peer: Device | undefined) => string
+  fromPeer: (peer: Device | undefined) => string
+  empty: string
+  ready: string
+  dropHere: string
+  pickFiles: string
+  writeText: string
+  textTitle: string
+  textDetail: string
+  textLabel: string
+  sendText: string
+  back: string
+  text: string
+  intact: string
+  save: string
+  saveFile: (name: string) => string
+  cancel: string
+  accept: string
+  decline: string
+  total: (size: string) => string
+  ofTotal: (done: string, total: string) => string
+  offer: (peer: Device | undefined, count: number) => string
+  largeFiles: string
+  awaiting: string
+  offered: (count: number, size: string) => string
+  sending: (count: number) => string
+  receiving: (count: number) => string
+  sent: (count: number) => Notice
+  received: (count: number) => Notice
+  textSent: Notice
+  textReceived: Notice
+  interrupted: Notice & { advice: string }
+  unfinished: string
+  reconnect: string
+  newCode: string
+  errors: Record<DropErrorCode, Notice>
+}
+
+const id: Messages = {
+  language: "Bahasa",
+  themeToLight: "Ganti ke mode terang",
+  themeToDark: "Ganti ke mode gelap",
+  invite: {
+    title: "Ada yang mau dikirim?",
+    detail: "Pindai kode ini dengan kamera HP. Kedua perangkat harus memakai Wi-Fi yang sama.",
+  },
+  private: "Tanpa akun. File tidak pernah melewati server.",
+  waiting: "Menunggu perangkat lain",
+  expiry: "Kode berlaku 10 menit",
+  qrLabel: "Kode QR untuk menyambungkan perangkat lain",
+  copyLink: "Salin tautan",
+  copy: "Salin",
+  copied: "Tersalin",
+  connecting: { title: "Menyambungkan", detail: "Biasanya hanya beberapa detik." },
+  connectedTo: (peer) => `Terhubung dengan ${peerName.id[peer ?? "other"]}`,
+  fromPeer: (peer) => `Dari ${peerName.id[peer ?? "other"]}`,
+  empty: "Belum ada. File dan teks yang datang akan muncul di sini.",
+  ready: "Siap mengirim",
+  dropHere: "Seret file ke sini",
+  pickFiles: "Pilih file",
+  writeText: "Tulis teks",
+  textTitle: "Tulis teks",
+  textDetail: "Langsung muncul di perangkat lain dengan tombol Salin.",
+  textLabel: "Teks untuk dikirim",
+  sendText: "Kirim teks",
+  back: "Kembali",
+  text: "Teks",
+  intact: "utuh",
+  save: "Simpan",
+  saveFile: (name) => `Simpan ${name}`,
+  cancel: "Batalkan",
+  accept: "Terima",
+  decline: "Tolak",
+  total: (size) => `Total ${size}`,
+  ofTotal: (done, total) => `${done} dari ${total}`,
+  offer: (peer, count) => `${capitalize(peerName.id[peer ?? "other"])} mau kirim ${count} file`,
+  largeFiles:
+    "Ukurannya besar, dan browser ini mungkin menampungnya di memori. Kalau halaman tertutup sendiri, kirim dalam bagian yang lebih kecil.",
+  awaiting: "Menunggu persetujuan",
+  offered: (count, size) => `${count} file, ${size}`,
+  sending: (count) => `Mengirim ${count} file`,
+  receiving: (count) => `Menerima ${count} file`,
+  sent: (count) => ({ title: `${count} file terkirim`, detail: "Semua utuh di perangkat lain." }),
+  received: (count) => ({ title: `${count} file diterima`, detail: "Semua utuh. Simpan sebelum menutup halaman." }),
+  textSent: { title: "Teks terkirim", detail: "Sudah muncul di perangkat lain." },
+  textReceived: { title: "Teks diterima", detail: "Salin dari daftar di bawah." },
+  interrupted: {
+    title: "Koneksi terganggu",
+    detail: "Mencoba menyambung lagi.",
+    advice: "Pastikan Wi-Fi di kedua perangkat menyala. Transfer berlanjut sendiri kalau koneksi pulih.",
+  },
+  unfinished: "File yang sudah utuh masih bisa disimpan. Yang belum selesai perlu dikirim ulang.",
+  reconnect: "Sambungkan lagi",
+  newCode: "Buat kode di perangkat ini",
+  errors: {
+    canceled: { title: "Dibatalkan", detail: "Transfer dihentikan." },
+    "peer-canceled": { title: "Dibatalkan perangkat lain", detail: "Transfer dihentikan." },
+    declined: { title: "Kiriman ditolak", detail: "Perangkat lain tidak menerima file ini." },
+    "peer-left": { title: "Perangkat lain terputus", detail: "Sambungkan lagi untuk mengirim." },
+    damaged: { title: "File rusak di jalan", detail: "Kirim ulang file ini." },
+    "storage-full": { title: "Penyimpanan penuh", detail: "Kosongkan ruang di perangkat penerima, lalu coba lagi." },
+    "link-used": { title: "Kode ini sudah dipakai", detail: "Setiap kode hanya untuk satu perangkat." },
+    "link-expired": {
+      title: "Kode ini sudah tidak berlaku",
+      detail: "Setiap kode hanya untuk satu perangkat dan berlaku 10 menit. Buat kode baru, lalu pindai lagi.",
+    },
+    tampered: {
+      title: "Penyambungan dihentikan",
+      detail: "Pesan penyambungan diubah di tengah jalan. Buat kode baru di jaringan yang Anda percaya.",
+    },
+    "no-direct": {
+      title: "Tidak bisa tersambung langsung",
+      detail: "Pastikan kedua perangkat memakai Wi-Fi yang sama, lalu buat kode baru.",
+    },
+    "server-lost": { title: "Server tidak terjangkau", detail: "Periksa koneksi, lalu coba lagi." },
+    unsupported: {
+      title: "Browser ini tidak didukung",
+      detail:
+        "WebRTC tidak tersedia. Matikan Mode Lockdown di iPhone, atau pakai Chrome, Firefox, atau Safari terbaru.",
+    },
+    failed: { title: "Terjadi kesalahan", detail: "Coba lagi." },
+  },
+}
+
+const plural = (count: number) => (count === 1 ? "1 file" : `${count} files`)
+
+const en: Messages = {
+  language: "Language",
+  themeToLight: "Switch to light mode",
+  themeToDark: "Switch to dark mode",
+  invite: {
+    title: "Got something to send?",
+    detail: "Scan this code with your phone camera. Both devices need to be on the same Wi-Fi.",
+  },
+  private: "No account. Files never pass through a server.",
+  waiting: "Waiting for the other device",
+  expiry: "The code works for 10 minutes",
+  qrLabel: "QR code to connect the other device",
+  copyLink: "Copy link",
+  copy: "Copy",
+  copied: "Copied",
+  connecting: { title: "Connecting", detail: "This usually takes a few seconds." },
+  connectedTo: (peer) => `Connected to ${peerName.en[peer ?? "other"]}`,
+  fromPeer: (peer) => `From ${peerName.en[peer ?? "other"]}`,
+  empty: "Nothing yet. Files and text that arrive will show up here.",
+  ready: "Ready to send",
+  dropHere: "Drop files here",
+  pickFiles: "Choose files",
+  writeText: "Write text",
+  textTitle: "Write text",
+  textDetail: "It shows up on the other device right away, with a Copy button.",
+  textLabel: "Text to send",
+  sendText: "Send text",
+  back: "Back",
+  text: "Text",
+  intact: "intact",
+  save: "Save",
+  saveFile: (name) => `Save ${name}`,
+  cancel: "Cancel",
+  accept: "Accept",
+  decline: "Decline",
+  total: (size) => `${size} in total`,
+  ofTotal: (done, total) => `${done} of ${total}`,
+  offer: (peer, count) => `${capitalize(peerName.en[peer ?? "other"])} wants to send ${plural(count)}`,
+  largeFiles:
+    "This is a lot of data, and your browser may keep it in memory. If the page closes by itself, send smaller parts.",
+  awaiting: "Waiting for approval",
+  offered: (count, size) => `${plural(count)}, ${size}`,
+  sending: (count) => `Sending ${plural(count)}`,
+  receiving: (count) => `Receiving ${plural(count)}`,
+  sent: (count) => ({ title: `${plural(count)} sent`, detail: "Everything arrived intact." }),
+  received: (count) => ({
+    title: `${plural(count)} received`,
+    detail: "Everything is intact. Save it before closing the page.",
+  }),
+  textSent: { title: "Text sent", detail: "It is on the other device now." },
+  textReceived: { title: "Text received", detail: "Copy it from the list below." },
+  interrupted: {
+    title: "Connection interrupted",
+    detail: "Trying to reconnect.",
+    advice: "Check that Wi-Fi is on for both devices. The transfer continues by itself once the connection is back.",
+  },
+  unfinished: "Files that arrived intact can still be saved. Anything unfinished has to be sent again.",
+  reconnect: "Connect again",
+  newCode: "Create a code on this device",
+  errors: {
+    canceled: { title: "Canceled", detail: "The transfer was stopped." },
+    "peer-canceled": { title: "The other device canceled", detail: "The transfer was stopped." },
+    declined: { title: "The files were declined", detail: "The other device did not accept them." },
+    "peer-left": { title: "The other device disconnected", detail: "Connect again to send more." },
+    damaged: { title: "The file arrived damaged", detail: "Send it again." },
+    "storage-full": { title: "Storage is full", detail: "Free up space on the receiving device, then try again." },
+    "link-used": { title: "This code is already in use", detail: "Each code works for one device only." },
+    "link-expired": {
+      title: "This code no longer works",
+      detail: "Each code works for one device and 10 minutes. Create a new code, then scan again.",
+    },
+    tampered: {
+      title: "Connecting was stopped",
+      detail: "The pairing messages were altered on the way. Create a new code on a network you trust.",
+    },
+    "no-direct": {
+      title: "Could not connect directly",
+      detail: "Check that both devices are on the same Wi-Fi, then create a new code.",
+    },
+    "server-lost": { title: "Could not reach the server", detail: "Check your connection, then try again." },
+    unsupported: {
+      title: "This browser is not supported",
+      detail: "WebRTC is not available. Turn off Lockdown Mode on iPhone, or use a recent Chrome, Firefox, or Safari.",
+    },
+    failed: { title: "Something went wrong", detail: "Try again." },
+  },
+}
+
+const peerName: Record<Locale, Record<Device | "other", string>> = {
+  id: { phone: "HP", laptop: "laptop", other: "perangkat lain" },
+  en: { phone: "the phone", laptop: "the laptop", other: "the other device" },
+}
+
+const messages: Record<Locale, Messages> = { id, en }
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+const preference = createPreference<Locale>({
+  key: "guladrop:locale",
+  values: LOCALES,
+  fallback: () => (navigator.language.toLowerCase().startsWith("id") ? "id" : "en"),
+  apply: (locale) => {
+    document.documentElement.lang = locale
+  },
+})
+
+export const useLocale = preference.use
+export const setLocale = preference.set
+export const useMessages = () => messages[useLocale()]
+
+const UNITS = ["B", "KB", "MB", "GB"]
+
+export function useFormatSize() {
+  const locale = useLocale()
+  return (bytes: number) => {
+    const unit = Math.min(UNITS.length - 1, Math.floor(Math.log2(Math.max(bytes, 1)) / 10))
+    return `${(bytes / 1024 ** unit).toLocaleString(locale, { maximumFractionDigits: 1 })} ${UNITS[unit]}`
+  }
+}

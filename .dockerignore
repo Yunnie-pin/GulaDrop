@@ -1,0 +1,8 @@
+.git
+.github
+release
+**/node_modules
+web/dist
+web/e2e
+web/test-results
+web/playwright-report

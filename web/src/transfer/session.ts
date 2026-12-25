@@ -1,0 +1,171 @@
+import { createSHA256 } from "hash-wasm"
+import { connect } from "./connection"
+import { DropError, type DropErrorCode, toDropError } from "./errors"
+import { createSecret, type Role, secretFromHash } from "./pairing"
+import { type Control, type Device, type FileInfo, MAX_TEXT_LENGTH, sendControl } from "./protocol"
+import { createReceiver, type Receiver } from "./receive"
+import { sendFiles } from "./send"
+import { openStorage } from "./storage"
+
+export type Phase =
+  | { name: "pairing"; link: string }
+  | { name: "connecting" }
+  | { name: "connected" }
+  | { name: "ended"; code: DropErrorCode; wasConnected: boolean }
+
+export type ActiveTransfer = { files: readonly FileInfo[]; accepted: boolean; bytes: number }
+
+type ReceivedContent = { type: "text"; text: string } | { type: "file"; name: string; size: number; url: string }
+
+export type ReceivedItem = { id: number } & ReceivedContent
+
+export type Outcome =
+  | { type: "sent" | "received"; count: number }
+  | { type: "text-sent" | "text-received" }
+  | { type: "stopped"; code: DropErrorCode }
+
+export type SessionState = {
+  phase: Phase
+  interrupted: boolean
+  peer: Device | undefined
+  sending: ActiveTransfer | undefined
+  receiving: ActiveTransfer | undefined
+  outcome: Outcome | undefined
+  received: readonly ReceivedItem[]
+  onDisk: boolean
+}
+
+export type Session = {
+  role: Role
+  getState: () => SessionState
+  subscribe: (listener: () => void) => () => void
+  sendFiles: (files: readonly File[]) => void
+  sendText: (text: string) => void
+  accept: () => void
+  decline: () => void
+  cancelSending: () => void
+  cancelReceiving: () => void
+}
+
+const thisDevice = (): Device => (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? "phone" : "laptop")
+
+export function startSession(hash: string): Session {
+  const invited = secretFromHash(hash)
+  const secret = invited ?? createSecret()
+  const role: Role = invited ? "guest" : "host"
+
+  let state: SessionState = {
+    phase: invited ? { name: "connecting" } : { name: "pairing", link: new URL(`#${secret}`, location.href).href },
+    interrupted: false,
+    peer: undefined,
+    sending: undefined,
+    receiving: undefined,
+    outcome: undefined,
+    received: [],
+    onDisk: false,
+  }
+  const listeners = new Set<() => void>()
+  let channel: RTCDataChannel | undefined
+  let receiver: Receiver | undefined
+  let sendingControl: AbortController | undefined
+  // Both sides start transfers, so the host counts odd IDs and the guest even ones.
+  let nextTransferId = role === "host" ? 1 : 2
+
+  const update = (patch: Partial<SessionState>) => {
+    state = { ...state, ...patch }
+    for (const listener of listeners) listener()
+  }
+
+  const progress = (key: "sending" | "receiving", patch: Partial<ActiveTransfer>) => {
+    const transfer = state[key]
+    if (transfer) update({ [key]: { ...transfer, ...patch } })
+  }
+
+  const addReceived = (item: ReceivedContent) =>
+    update({ received: [{ ...item, id: state.received.length }, ...state.received] })
+
+  const handle = (control: Control) => {
+    if (control.type === "hello") update({ peer: control.device })
+    if (control.type === "text") {
+      addReceived({ type: "text", text: control.text })
+      update({ outcome: { type: "text-received" } })
+    }
+  }
+
+  const run = async () => {
+    if (!("RTCPeerConnection" in globalThis)) throw new DropError("unsupported")
+    const [storage, hasher] = await Promise.all([openStorage(), createSHA256()])
+    update({ onDisk: storage.onDisk })
+    const opened = await connect({
+      secret,
+      role,
+      onPeer: () => update({ phase: { name: "connecting" } }),
+      onInterrupted: (interrupted) => update({ interrupted }),
+    })
+    receiver = createReceiver(opened, storage, hasher, {
+      onOffer: (files) => update({ receiving: { files, accepted: false, bytes: 0 } }),
+      onProgress: (bytes) => progress("receiving", { bytes }),
+      onFile: ({ name, size }, blob) => addReceived({ type: "file", name, size, url: URL.createObjectURL(blob) }),
+      onDone: () =>
+        update({ receiving: undefined, outcome: { type: "received", count: state.receiving?.files.length ?? 0 } }),
+      onStop: ({ code }) => update({ receiving: undefined, outcome: { type: "stopped", code } }),
+    })
+    opened.addEventListener("message", ({ data }: MessageEvent<string | ArrayBuffer>) => {
+      if (typeof data === "string") handle(JSON.parse(data) as Control)
+    })
+    opened.addEventListener("close", () =>
+      update({ phase: { name: "ended", code: "peer-left", wasConnected: true }, interrupted: false }),
+    )
+    channel = opened
+    sendControl(opened, { type: "hello", device: thisDevice() })
+    update({ phase: { name: "connected" } })
+  }
+
+  const send = async (opened: RTCDataChannel, files: readonly File[]) => {
+    const control = new AbortController()
+    sendingControl = control
+    const id = nextTransferId
+    nextTransferId += 2
+    update({ sending: { files, accepted: false, bytes: 0 }, outcome: undefined })
+    const handlers = {
+      onAccepted: () => progress("sending", { accepted: true }),
+      onProgress: (bytes: number) => progress("sending", { bytes }),
+    }
+    const outcome = await sendFiles(opened, id, files, handlers, control.signal).then(
+      (): Outcome => ({ type: "sent", count: files.length }),
+      (error: unknown): Outcome => ({ type: "stopped", code: toDropError(error).code }),
+    )
+    update({ sending: undefined, outcome })
+  }
+
+  run().catch((error: unknown) =>
+    update({ phase: { name: "ended", code: toDropError(error).code, wasConnected: false } }),
+  )
+
+  return {
+    role,
+    getState: () => state,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    sendFiles: (files) => {
+      if (channel && !state.sending && files.length > 0) void send(channel, files)
+    },
+    sendText: (text) => {
+      if (!channel || text.trim() === "") return
+      sendControl(channel, { type: "text", text: text.slice(0, MAX_TEXT_LENGTH) })
+      update({ outcome: { type: "text-sent" } })
+    },
+    accept: () => {
+      progress("receiving", { accepted: true })
+      receiver?.accept()
+    },
+    decline: () => {
+      receiver?.decline()
+      update({ receiving: undefined })
+    },
+    cancelSending: () => sendingControl?.abort(),
+    cancelReceiving: () => receiver?.cancel(),
+  }
+}
