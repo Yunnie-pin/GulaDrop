@@ -49,3 +49,15 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.ref_name }}
+      - name: Deploy to Dokploy
+        env:
+          DOKPLOY_WEBHOOK: ${{ secrets.DOKPLOY_WEBHOOK }}
+        run: |
+          if [ -z "$DOKPLOY_WEBHOOK" ]; then
+            echo "::notice::DOKPLOY_WEBHOOK is not set, skipping the deploy"
+            exit 0
+          fi
+          # Dokploy answers a refused deploy with a redirect, so only 200 counts.
+          status=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' -X POST \
+            -H 'Content-Type: application/json' -d '{}' "$DOKPLOY_WEBHOOK")
+          [ "$status" = 200 ] || { echo "::error::The webhook answered HTTP $status"; exit 1; }

@@ -143,6 +143,36 @@ func TestUnusedRoomExpires(t *testing.T) {
 	waitForRooms(t, h, 0)
 }
 
+func TestPingsWhileWaiting(t *testing.T) {
+	h := newHub(time.Minute)
+	h.ping = 10 * time.Millisecond
+	server := httptest.NewServer(h)
+	t.Cleanup(server.Close)
+
+	pings := make(chan struct{}, 100)
+	conn, _, err := websocket.Dial(testContext(t), server.URL+"?role=host&room="+testRoom, &websocket.DialOptions{
+		OnPingReceived: func(context.Context, []byte) bool {
+			select {
+			case pings <- struct{}{}:
+			default:
+			}
+			return true
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.CloseNow() })
+	conn.CloseRead(testContext(t))
+	for range 3 {
+		select {
+		case <-pings:
+		case <-time.After(5 * time.Second):
+			t.Fatal("no ping while waiting for the other device")
+		}
+	}
+}
+
 func TestRejectsInvalidRoomsAndRoles(t *testing.T) {
 	_, url := startHub(t, time.Minute)
 	for _, query := range []string{

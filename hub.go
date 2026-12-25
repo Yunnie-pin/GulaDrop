@@ -13,6 +13,7 @@ import (
 const (
 	roomTTL         = 10 * time.Minute
 	writeTimeout    = 5 * time.Second
+	pingInterval    = 30 * time.Second
 	maxMessageBytes = 16 * 1024
 
 	statusRoomFull    = websocket.StatusCode(4001)
@@ -47,10 +48,11 @@ type hub struct {
 	mu    sync.Mutex
 	rooms map[string]*room
 	ttl   time.Duration
+	ping  time.Duration
 }
 
 func newHub(ttl time.Duration) *hub {
-	return &hub{rooms: make(map[string]*room), ttl: ttl}
+	return &hub{rooms: make(map[string]*room), ttl: ttl, ping: pingInterval}
 }
 
 func (h *hub) open(id string, conn *websocket.Conn) (*room, websocket.StatusCode) {
@@ -99,6 +101,23 @@ func (h *hub) sendToOther(r *room, from role, kind websocket.MessageType, messag
 	_ = peer.Write(ctx, kind, message)
 }
 
+// Reverse proxies drop quiet connections, often long before a waiting room expires.
+func (h *hub) keepAlive(ctx context.Context, conn *websocket.Conn) {
+	ticker := time.NewTicker(h.ping)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			// A missing answer is not a reason to hang up: phones pause pages in the background.
+			pingCtx, cancel := context.WithTimeout(ctx, writeTimeout)
+			_ = conn.Ping(pingCtx)
+			cancel()
+		}
+	}
+}
+
 func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id, self := r.URL.Query().Get("room"), role(r.URL.Query().Get("role"))
 	join := map[role]func(string, *websocket.Conn) (*room, websocket.StatusCode){host: h.open, guest: h.enter}[self]
@@ -126,8 +145,11 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	expiry := time.AfterFunc(h.ttl, func() { _ = conn.Close(statusRoomExpired, "") })
 	defer expiry.Stop()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	go h.keepAlive(ctx, conn)
 	for {
-		kind, message, err := conn.Read(r.Context())
+		kind, message, err := conn.Read(ctx)
 		if err != nil || kind != websocket.MessageBinary {
 			return
 		}
