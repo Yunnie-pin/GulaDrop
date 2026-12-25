@@ -76,11 +76,11 @@ test("a code made on localhost comes with a warning", async ({ page }) => {
   await expect(warning).toHaveCount(0)
 })
 
-test("a dropped folder is skipped with an explanation", async ({ browser }) => {
+test("an unreadable folder is explained until the next drop", async ({ browser }) => {
   const { host, guest } = await openPair(browser)
   const drop = async (names: string[]) => {
     const data = await host.evaluateHandle((names) => {
-      // Scripts cannot create a real folder entry, so an item named "folder" stands in for one.
+      // An item named "folder" stands in for a folder that cannot be opened.
       DataTransferItem.prototype.webkitGetAsEntry = function () {
         return { isDirectory: this.getAsFile()?.name === "folder" } as FileSystemEntry
       }
@@ -88,9 +88,9 @@ test("a dropped folder is skipped with an explanation", async ({ browser }) => {
       for (const name of names) transfer.items.add(new File(["gula"], name))
       return transfer
     }, names)
-    await host.getByRole("region", { name: "Drop files here" }).dispatchEvent("drop", { dataTransfer: data })
+    await host.getByRole("region", { name: "Drop files or folders here" }).dispatchEvent("drop", { dataTransfer: data })
   }
-  const explanation = host.getByText("Folders cannot be sent")
+  const explanation = host.getByText("A folder was empty or could not be read")
 
   await drop(["folder"])
   await expect(explanation).toBeVisible()
@@ -110,7 +110,7 @@ test("files can be dropped onto the page", async ({ browser }) => {
     transfer.items.add(new File(["gula"], "dropped.txt"))
     return transfer
   })
-  await host.getByRole("region", { name: "Drop files here" }).dispatchEvent("drop", { dataTransfer: data })
+  await host.getByRole("region", { name: "Drop files or folders here" }).dispatchEvent("drop", { dataTransfer: data })
   await click(guest, "Accept")
   await expect(guest.getByRole("link", { name: "Save dropped.txt" })).toBeVisible()
 })

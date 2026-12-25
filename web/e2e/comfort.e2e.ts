@@ -10,6 +10,7 @@ import {
   openHost,
   openPage,
   openPair,
+  readZip,
   save,
   startLargeTransfer,
   statusOf,
@@ -18,30 +19,6 @@ import {
 } from "./helpers"
 
 const { defaultBrowserType: _, ...phone } = devices["Pixel 7"]
-
-// Reads an archive the way unpacking programs do: from the list at its end.
-function readZip(zip: Buffer): Record<string, string> {
-  const end = zip.lastIndexOf(Buffer.from("PK\x05\x06", "latin1"))
-  const files: Record<string, string> = {}
-  let entry = zip.readUInt32LE(end + 16)
-  for (let left = zip.readUInt16LE(end + 10); left > 0; left -= 1) {
-    expect(zip.readUInt32LE(entry)).toBe(0x02014b50)
-    const [size, nameLength, extraLength] = [
-      zip.readUInt32LE(entry + 24),
-      zip.readUInt16LE(entry + 28),
-      zip.readUInt16LE(entry + 30),
-    ]
-    const name = zip.toString("utf8", entry + 46, entry + 46 + nameLength)
-    const local = zip.readUInt32LE(entry + 42)
-    expect(zip.readUInt32LE(local)).toBe(0x04034b50)
-    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28)
-    const content = zip.subarray(start, start + size)
-    expect(crc32(content)).toBe(zip.readUInt32LE(entry + 16))
-    files[name] = content.toString()
-    entry += 46 + nameLength + extraLength
-  }
-  return files
-}
 
 async function receive(host: Page, guest: Page, paths: string[]): Promise<void> {
   await offerFiles(host, guest, paths)
@@ -62,7 +39,7 @@ test("names in an archive are safe and unique", async () => {
     ...["a.txt", "A.txt", "a.txt", "a (2).txt", "../up.txt", "..", "", ".env", ".env", "gula 🍬.txt"],
     ...["b", "b.", "b. .", "CON.txt", "com1", "console.txt", "tab\t.txt"],
   ]
-  const zip = createZip(names.map((name) => ({ name, blob: new Blob(["x"]), crc32: crc32("x") })))
+  const zip = createZip(names.map((name) => ({ name, folder: "", item: 0, blob: new Blob(["x"]), crc32: crc32("x") })))
   expect(Object.keys(readZip(Buffer.from(await zip.arrayBuffer())))).toEqual([
     "a.txt",
     "A (2).txt",

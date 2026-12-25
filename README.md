@@ -24,7 +24,9 @@ and your files never pass through a server.
 ## Features
 
 - **Both ways at once**: either device can send files or text, even while receiving
-- **You decide**: nothing is sent until the receiver accepts, and either side can cancel midway
+- **You decide**: nothing is sent until the receiver accepts, all of it or only some files, and either side can cancel midway
+- **Whole folders**: a folder arrives as one item and is saved as a ZIP with its subfolders
+- **Keep adding**: files you add during a transfer wait in line and go next
 - **Checked on arrival**: every file is verified with SHA-256
 - **Large files**: over HTTPS, files go to disk while they arrive instead of filling up memory
 - **Save all at once**: many files become one ZIP, made on your own device
@@ -102,7 +104,7 @@ A code works for one pair only. It stops working when either device leaves, or a
 - **Same network only.** Files go directly between the devices, and there is no relay for networks that block this, such as some guest Wi-Fi.
 - **Large files over plain `http://`** may stay in the browser's memory, because browsers only allow disk storage over HTTPS or on `localhost`. GulaDrop warns before you accept more than 500 MB this way.
 - **Save before closing the page.** Received files are removed the next time GulaDrop is opened. The page warns about unsaved files, but some phone browsers close it without asking.
-- **Folders cannot be sent.** Choose the files inside, or make a ZIP first.
+- **Folders** can be dropped on the page or chosen with a button on larger screens. Empty folders are left out.
 - **Keep the phone's screen on during a transfer.** Over HTTPS, GulaDrop asks the browser to do this. When the browser cannot or will not, which is always the case over plain `http://`, the page asks you to.
 - **If the connection drops**, files that already arrived can still be saved. Unfinished ones have to be sent again.
 - **iPhone Lockdown Mode** turns WebRTC off, so GulaDrop does not work there.

@@ -27,6 +27,7 @@ function View({ session, state, screenMayTurnOff }: ViewProps) {
   if (receiving && !receiving.accepted)
     return (
       <OfferView
+        key={receiving.files[0]?.item}
         session={session}
         peer={state.peer}
         files={receiving.files}

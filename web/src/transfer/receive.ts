@@ -12,7 +12,7 @@ type ReceiveHandlers = {
 }
 
 export type Receiver = {
-  accept: () => void
+  accept: (skipped: readonly number[]) => void
   decline: () => void
   cancel: () => void
 }
@@ -20,6 +20,7 @@ export type Receiver = {
 type Batch = {
   id: number
   files: readonly FileInfo[]
+  offered: boolean
   total: number
   index: number
   accepted: boolean
@@ -102,12 +103,13 @@ export function createReceiver(
   const handle = (control: Control) => {
     if (!("id" in control)) return
     if (control.type === "offer") {
-      if (current) return
-      const { id, files } = control
+      const { id, files, last } = control
+      if (current && (current.id !== id || current.offered)) return
       current = {
         id,
-        files,
-        total: totalSize(files),
+        files: [...(current?.files ?? []), ...files],
+        offered: last,
+        total: 0,
         index: 0,
         accepted: false,
         sink: undefined,
@@ -115,7 +117,7 @@ export function createReceiver(
         savedBytes: 0,
         reportedBytes: 0,
       }
-      handlers.onOffer(files)
+      if (last) handlers.onOffer(current.files)
       return
     }
     const batch = current
@@ -137,12 +139,14 @@ export function createReceiver(
   })
 
   return {
-    accept: () => {
+    accept: (skipped) => {
       const batch = current
-      if (!batch || batch.accepted) return
+      if (!batch?.offered || batch.accepted) return
+      batch.files = batch.files.filter(({ item }) => !skipped.includes(item))
+      batch.total = totalSize(batch.files)
       batch.accepted = true
       enqueue(batch, () => openFile(batch))
-      sendControl(channel, { id: batch.id, type: "accept" })
+      sendControl(channel, { id: batch.id, type: "accept", skipped: [...skipped] })
     },
     decline: () => {
       if (!current || current.accepted) return

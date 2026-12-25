@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { createReadStream } from "node:fs"
 import { truncate, writeFile } from "node:fs/promises"
+import { crc32 } from "node:zlib"
 import { type Browser, type BrowserContextOptions, test as base, expect, type Page } from "@playwright/test"
 import { bypassMdns } from "./network"
 
@@ -112,4 +113,28 @@ export async function startLargeTransfer(from: Page, to: Page, path: string): Pr
   await expect
     .poll(async () => Number(await from.getByRole("progressbar").getAttribute("aria-valuenow")), { intervals: [20] })
     .toBeGreaterThan(0)
+}
+
+// Reads an archive the way unpacking programs do: from the list at its end.
+export function readZip(zip: Buffer): Record<string, string> {
+  const end = zip.lastIndexOf(Buffer.from("PK\x05\x06", "latin1"))
+  const files: Record<string, string> = {}
+  let entry = zip.readUInt32LE(end + 16)
+  for (let left = zip.readUInt16LE(end + 10); left > 0; left -= 1) {
+    expect(zip.readUInt32LE(entry)).toBe(0x02014b50)
+    const [size, nameLength, extraLength] = [
+      zip.readUInt32LE(entry + 24),
+      zip.readUInt16LE(entry + 28),
+      zip.readUInt16LE(entry + 30),
+    ]
+    const name = zip.toString("utf8", entry + 46, entry + 46 + nameLength)
+    const local = zip.readUInt32LE(entry + 42)
+    expect(zip.readUInt32LE(local)).toBe(0x04034b50)
+    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28)
+    const content = zip.subarray(start, start + size)
+    expect(crc32(content)).toBe(zip.readUInt32LE(entry + 16))
+    files[name] = content.toString()
+    entry += 46 + nameLength + extraLength
+  }
+  return files
 }

@@ -2,10 +2,10 @@ import { createCRC32, createSHA256 } from "hash-wasm"
 import { connect } from "./connection"
 import { DropError, type DropErrorCode, toDropError } from "./errors"
 import { createSecret, type Role, secretFromHash } from "./pairing"
-import { type Control, type Device, type FileInfo, MAX_TEXT_LENGTH, sendControl, totalSize } from "./protocol"
+import { type Control, type Device, type FileInfo, MAX_TEXT_LENGTH, type PickedFile, sendControl } from "./protocol"
 import { createRateMeter, type RateMeter } from "./rate"
 import { createReceiver, type Receiver } from "./receive"
-import { sendFiles } from "./send"
+import { type OutgoingFile, sendFiles } from "./send"
 import { openStorage, type StoredFile } from "./storage"
 
 // Slow connections can take a few seconds between two progress reports.
@@ -27,28 +27,35 @@ export type ActiveTransfer = {
   bytesPerSecond?: number | undefined
 }
 
+type OutgoingTransfer = ActiveTransfer & {
+  // How many files the other device chose not to receive.
+  skipped: number
+  // How many files, counted from the first, the other device has checked.
+  verified: number
+}
+
 type IncomingTransfer = ActiveTransfer & {
-  // Only set when the browser reports less room than the files need.
-  freeBytes?: number
+  // Not every browser reports this.
+  freeBytes?: number | undefined
 }
 
 type TextContent = { type: "text"; text: string }
 
-type FileContent = StoredFile & {
-  type: "file"
-  name: string
-  size: number
-  crc32: number
-  url: string
-  saved: boolean
-}
+type FileContent = StoredFile &
+  FileInfo & {
+    type: "file"
+    crc32: number
+    url: string
+    saved: boolean
+  }
 
 export type ReceivedFile = { id: number } & FileContent
 
 export type ReceivedItem = ReceivedFile | ({ id: number } & TextContent)
 
 export type Outcome =
-  | { type: "sent" | "received"; count: number }
+  | { type: "sent"; count: number; skipped: number }
+  | { type: "received"; count: number }
   | { type: "text-sending" | "text-sent" | "text-received" }
   | { type: "stopped"; code: DropErrorCode }
 
@@ -56,7 +63,9 @@ export type SessionState = {
   phase: Phase
   interrupted: boolean
   peer: Device | undefined
-  sending: ActiveTransfer | undefined
+  sending: OutgoingTransfer | undefined
+  // Goes out as one offer once the current one has arrived. After a failure it waits for sendQueued.
+  queue: readonly OutgoingFile[]
   receiving: IncomingTransfer | undefined
   outcome: Outcome | undefined
   received: readonly ReceivedItem[]
@@ -68,14 +77,16 @@ export type Session = {
   role: Role
   getState: () => SessionState
   subscribe: (listener: () => void) => () => void
-  sendFiles: (files: readonly File[]) => void
+  sendFiles: (items: readonly PickedFile[][]) => void
+  sendQueued: () => void
+  removeQueued: (item: number) => void
   sendText: (text: string) => void
-  accept: () => void
+  accept: (skipped: readonly number[]) => void
   decline: () => void
   cancelSending: () => void
   cancelReceiving: () => void
   markSaved: (ids: readonly number[]) => void
-  remove: (id: number) => void
+  remove: (ids: readonly number[]) => void
   allowLeaving: () => void
 }
 
@@ -94,6 +105,7 @@ export function startSession(hash: string): Session {
     interrupted: false,
     peer: undefined,
     sending: undefined,
+    queue: [],
     receiving: undefined,
     outcome: undefined,
     received: [],
@@ -108,6 +120,7 @@ export function startSession(hash: string): Session {
   let nextTransferId = role === "host" ? 1 : 2
   let lastTextId = 0
   let nextReceivedId = 0
+  let nextItem = 0
   const meters: { sending?: RateMeter; receiving?: RateMeter } = {}
   const stallTimers: { sending?: number; receiving?: number } = {}
 
@@ -116,15 +129,18 @@ export function startSession(hash: string): Session {
     for (const listener of listeners) listener()
   }
 
-  const patchTransfer = (key: "sending" | "receiving", patch: Partial<IncomingTransfer>) => {
+  const patchTransfer = (
+    key: "sending" | "receiving",
+    patch: Partial<ActiveTransfer> | Partial<OutgoingTransfer> | Partial<IncomingTransfer>,
+  ) => {
     const transfer = state[key]
     if (transfer) update({ [key]: { ...transfer, ...patch } })
   }
 
-  const start = (key: "sending" | "receiving") => {
+  const start = (key: "sending" | "receiving", files: readonly FileInfo[]) => {
     clearTimeout(stallTimers[key])
     meters[key] = createRateMeter(performance.now())
-    patchTransfer(key, { accepted: true })
+    patchTransfer(key, { files, accepted: true })
   }
 
   const progress = (key: "sending" | "receiving", bytes: number) => {
@@ -166,7 +182,6 @@ export function startSession(hash: string): Session {
     })
     const checkSpace = async (files: readonly FileInfo[]) => {
       const freeBytes = await storage.freeBytes()
-      if (freeBytes === undefined || freeBytes >= totalSize(files)) return
       if (state.receiving?.files === files) patchTransfer("receiving", { freeBytes })
     }
     receiver = createReceiver(
@@ -179,12 +194,11 @@ export function startSession(hash: string): Session {
           void checkSpace(files)
         },
         onProgress: (bytes) => progress("receiving", bytes),
-        onFile: ({ name, size }, stored, crc32) =>
+        onFile: (file, stored, crc32) =>
           addReceived({
+            ...file,
             ...stored,
             type: "file",
-            name,
-            size,
             crc32,
             url: URL.createObjectURL(stored.blob),
             saved: false,
@@ -205,21 +219,34 @@ export function startSession(hash: string): Session {
     update({ phase: { name: "connected" } })
   }
 
-  const send = async (opened: RTCDataChannel, files: readonly File[]) => {
+  const sendQueue = async (opened: RTCDataChannel) => {
+    const files = state.queue
     const control = new AbortController()
     sendingControl = control
     const id = nextTransferId
     nextTransferId += 2
-    update({ sending: { files, accepted: false, bytes: 0 }, outcome: undefined })
+    let count = files.length
+    update({ sending: { files, accepted: false, bytes: 0, skipped: 0, verified: 0 }, queue: [], outcome: undefined })
     const handlers = {
-      onAccepted: () => start("sending"),
+      onAccepted: (accepted: readonly OutgoingFile[]) => {
+        count = accepted.length
+        start("sending", accepted)
+        patchTransfer("sending", { skipped: files.length - count })
+      },
       onProgress: (bytes: number) => progress("sending", bytes),
+      onVerified: (verified: number) => patchTransfer("sending", { verified }),
     }
     const outcome = await sendFiles(opened, id, files, handlers, control.signal).then(
-      (): Outcome => ({ type: "sent", count: files.length }),
+      (): Outcome => ({ type: "sent", count, skipped: files.length - count }),
       (error: unknown): Outcome => ({ type: "stopped", code: toDropError(error).code }),
     )
     update({ sending: undefined, outcome })
+    // After a failure the rest waits, so the person sees what went wrong first.
+    if (outcome.type === "sent") sendQueued()
+  }
+
+  const sendQueued = () => {
+    if (channel && !state.sending && state.queue.length > 0) void sendQueue(channel)
   }
 
   run().catch((error: unknown) =>
@@ -233,18 +260,27 @@ export function startSession(hash: string): Session {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    sendFiles: (files) => {
-      if (channel && !state.sending && files.length > 0) void send(channel, files)
+    sendFiles: (items) => {
+      const added = items.flatMap((files) => {
+        nextItem += 1
+        return files.map(({ file, folder }) => ({ name: file.name, size: file.size, folder, item: nextItem, file }))
+      })
+      update({ queue: [...state.queue, ...added] })
+      sendQueued()
     },
+    sendQueued,
+    removeQueued: (item) => update({ queue: state.queue.filter((file) => file.item !== item) }),
     sendText: (text) => {
       if (!channel || text.trim() === "") return
       lastTextId += 1
       update({ outcome: { type: "text-sending" } })
       sendControl(channel, { type: "text", textId: lastTextId, text: text.slice(0, MAX_TEXT_LENGTH) })
     },
-    accept: () => {
-      start("receiving")
-      receiver?.accept()
+    accept: (skipped) => {
+      const files = state.receiving?.files.filter(({ item }) => !skipped.includes(item)) ?? []
+      if (files.length === 0) return
+      start("receiving", files)
+      receiver?.accept(skipped)
     },
     decline: () => {
       receiver?.decline()
@@ -252,14 +288,19 @@ export function startSession(hash: string): Session {
     },
     cancelSending: () => sendingControl?.abort(),
     cancelReceiving: () => receiver?.cancel(),
-    markSaved: (ids) =>
-      update({ received: state.received.map((item) => (ids.includes(item.id) ? { ...item, saved: true } : item)) }),
-    remove: (id) => {
-      const item = state.received.find((item) => item.id === id)
-      update({ received: state.received.filter((other) => other !== item) })
-      if (item?.type !== "file") return
-      URL.revokeObjectURL(item.url)
-      item.remove().catch((error: unknown) => console.error(error))
+    markSaved: (ids) => {
+      const saved = new Set(ids)
+      update({ received: state.received.map((item) => (saved.has(item.id) ? { ...item, saved: true } : item)) })
+    },
+    remove: (ids) => {
+      const removed = new Set(ids)
+      const items = state.received.filter(({ id }) => removed.has(id))
+      update({ received: state.received.filter(({ id }) => !removed.has(id)) })
+      for (const item of items) {
+        if (item.type !== "file") continue
+        URL.revokeObjectURL(item.url)
+        item.remove().catch((error: unknown) => console.error(error))
+      }
     },
     allowLeaving: () => update({ mayLeave: true }),
   }

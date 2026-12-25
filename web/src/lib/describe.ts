@@ -27,7 +27,7 @@ export function describeTransfer(
 export function describeOutcome(t: Messages, outcome: Outcome, unsaved: number): Notice {
   switch (outcome.type) {
     case "sent":
-      return t.sent(outcome.count)
+      return t.sent(outcome.count, outcome.skipped)
     case "received":
       return t.received(outcome.count, unsaved)
     case "text-sending":

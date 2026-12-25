@@ -1,4 +1,5 @@
-export type ZipEntry = { name: string; blob: Blob; crc32: number }
+// The files of one item end up in the same folder, and two folders with the same name stay apart.
+export type ZipEntry = { name: string; folder: string; item: number; blob: Blob; crc32: number }
 
 const MAX_16 = 0xffff
 const MAX_32 = 0xffffffff
@@ -49,17 +50,38 @@ function uniqueName(name: string, taken: Map<string, number>): string {
   return unique
 }
 
+// Gives every entry its path in the archive.
+function createPaths(): (entry: ZipEntry) => string {
+  const taken = new Map<string, Map<string, number>>()
+  const roots = new Map<number, string>()
+  const uniqueIn = (folder: string, name: string) => {
+    const key = folder.toLowerCase()
+    const names = taken.get(key) ?? new Map<string, number>()
+    taken.set(key, names)
+    return uniqueName(safeName(name), names)
+  }
+  return ({ name, folder, item }) => {
+    if (folder === "") return uniqueIn("", name)
+    const [top = "", ...rest] = folder.split("/")
+    const root = roots.get(item) ?? uniqueIn("", top)
+    roots.set(item, root)
+    const path = [root, ...rest.map(safeName)].join("/")
+    return `${path}/${uniqueIn(path, name)}`
+  }
+}
+
 // Stores files without compressing them, so the archive only points to blobs that are already there.
 export function createZip(entries: readonly ZipEntry[], date = new Date()): Blob {
   const encoder = new TextEncoder()
-  const taken = new Map<string, number>()
+  const pathOf = createPaths()
   const files: BlobPart[] = []
   const directory: Uint8Array<ArrayBuffer>[] = []
   let offset = 0
   let directorySize = 0
 
-  for (const { name, blob, crc32 } of entries) {
-    const path = encoder.encode(uniqueName(safeName(name), taken))
+  for (const entry of entries) {
+    const { blob, crc32 } = entry
+    const path = encoder.encode(pathOf(entry))
     const { size } = blob
     const bigFile = size >= MAX_32
     const bigEntry = bigFile || offset >= MAX_32

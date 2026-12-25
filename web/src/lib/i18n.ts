@@ -30,7 +30,25 @@ export type Messages = {
   ready: string
   dropHere: string
   pickFiles: string
-  foldersSkipped: string
+  pickFolder: string
+  addFiles: string
+  folderUnreadable: string
+  folder: (count: number, size: string) => string
+  saveFolder: string
+  arrived: (done: number, total: number) => string
+  sendingNow: string
+  intactAt: (peer: Device | undefined) => string
+  waitingTurn: string
+  skipped: (count: number) => string
+  next: string
+  nextWaits: string
+  nextStopped: string
+  sendQueued: string
+  removeQueued: (name: string) => string
+  pickOffered: string
+  picked: (count: number, total: number, size: string) => string
+  nonePicked: string
+  acceptSome: (count: number) => string
   writeText: string
   textTitle: string
   textDetail: string
@@ -66,7 +84,7 @@ export type Messages = {
   offered: (count: number, size: string) => string
   sending: (count: number) => string
   receiving: (count: number) => string
-  sent: (count: number) => Notice
+  sent: (count: number, skipped: number) => Notice
   received: (count: number, unsaved: number) => Notice
   textSending: Notice
   textSent: Notice
@@ -116,9 +134,27 @@ const id: Messages = {
   fromPeer: (peer) => `Dari ${peerName.id[peer ?? "other"]}`,
   empty: "Belum ada. File dan teks yang datang akan muncul di sini.",
   ready: "Siap mengirim",
-  dropHere: "Seret file ke sini",
+  dropHere: "Seret file atau folder ke sini",
   pickFiles: "Pilih file",
-  foldersSkipped: "Folder tidak bisa dikirim. Pilih file di dalamnya, atau jadikan ZIP dulu.",
+  pickFolder: "Pilih folder",
+  addFiles: "Tambah file",
+  folderUnreadable: "Ada folder yang kosong atau tidak bisa dibaca, jadi tidak ikut dikirim.",
+  folder: (count, size) => `Folder, ${count} file, ${size}`,
+  saveFolder: "Simpan ZIP",
+  arrived: (done, total) => `${done} dari ${total} sudah tiba`,
+  sendingNow: "Sedang dikirim",
+  intactAt: (peer) => `utuh di ${peerName.id[peer ?? "other"]}`,
+  waitingTurn: "menunggu",
+  skipped: (count) => `${count} file dilewati perangkat lain.`,
+  next: "Berikutnya",
+  nextWaits: "Dikirim setelah ini selesai. Perangkat lain tetap harus menerimanya dulu.",
+  nextStopped: "Belum dikirim, karena kiriman sebelumnya berhenti.",
+  sendQueued: "Kirim sekarang",
+  removeQueued: (name) => `Hapus ${name} dari antrean`,
+  pickOffered: "Hilangkan centang pada yang tidak perlu.",
+  picked: (count, total, size) => `${count} dari ${total} file, ${size}`,
+  nonePicked: "Belum ada file yang dipilih",
+  acceptSome: (count) => `Terima ${count} file`,
   writeText: "Tulis teks",
   textTitle: "Tulis teks",
   textDetail: "Langsung muncul di perangkat lain dengan tombol Salin.",
@@ -156,7 +192,10 @@ const id: Messages = {
   offered: (count, size) => `${count} file, ${size}`,
   sending: (count) => `Mengirim ${count} file`,
   receiving: (count) => `Menerima ${count} file`,
-  sent: (count) => ({ title: `${count} file terkirim`, detail: "Semua utuh di perangkat lain." }),
+  sent: (count, skipped) => ({
+    title: `${count} file terkirim`,
+    detail: `Semua utuh di perangkat lain.${skipped > 0 ? ` ${id.skipped(skipped)}` : ""}`,
+  }),
   received: (count, unsaved) => ({
     title: `${count} file diterima`,
     detail:
@@ -237,9 +276,27 @@ const en: Messages = {
   fromPeer: (peer) => `From ${peerName.en[peer ?? "other"]}`,
   empty: "Nothing yet. Files and text that arrive will show up here.",
   ready: "Ready to send",
-  dropHere: "Drop files here",
+  dropHere: "Drop files or folders here",
   pickFiles: "Choose files",
-  foldersSkipped: "Folders cannot be sent. Choose the files inside, or make a ZIP first.",
+  pickFolder: "Choose a folder",
+  addFiles: "Add files",
+  folderUnreadable: "A folder was empty or could not be read, so it was left out.",
+  folder: (count, size) => `Folder, ${plural(count)}, ${size}`,
+  saveFolder: "Save ZIP",
+  arrived: (done, total) => `${done} of ${total} here`,
+  sendingNow: "Sending now",
+  intactAt: (peer) => `intact on ${peerName.en[peer ?? "other"]}`,
+  waitingTurn: "waiting",
+  skipped: (count) => `The other device skipped ${plural(count)}.`,
+  next: "Up next",
+  nextWaits: "Sent once this is done. The other device still has to accept it first.",
+  nextStopped: "Not sent, because the previous transfer stopped.",
+  sendQueued: "Send now",
+  removeQueued: (name) => `Remove ${name} from the queue`,
+  pickOffered: "Untick anything you do not need.",
+  picked: (count, total, size) => `${count} of ${plural(total)}, ${size}`,
+  nonePicked: "No files chosen yet",
+  acceptSome: (count) => `Accept ${plural(count)}`,
   writeText: "Write text",
   textTitle: "Write text",
   textDetail: "It shows up on the other device right away, with a Copy button.",
@@ -277,7 +334,10 @@ const en: Messages = {
   offered: (count, size) => `${plural(count)}, ${size}`,
   sending: (count) => `Sending ${plural(count)}`,
   receiving: (count) => `Receiving ${plural(count)}`,
-  sent: (count) => ({ title: `${plural(count)} sent`, detail: "Everything arrived intact." }),
+  sent: (count, skipped) => ({
+    title: `${plural(count)} sent`,
+    detail: `Everything arrived intact.${skipped > 0 ? ` ${en.skipped(skipped)}` : ""}`,
+  }),
   received: (count, unsaved) => ({
     title: `${plural(count)} received`,
     detail:

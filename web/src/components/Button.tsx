@@ -40,19 +40,18 @@ export function ButtonLink({ variant, icon, compact, className, children, ...pro
 
 type FileButtonProps = Look & {
   onFiles: (files: File[]) => void
-  disabled: boolean
+  folder?: boolean
+  className?: string
   children: ReactNode
 }
 
-export function FileButton({ variant, icon, compact, onFiles, disabled, children }: FileButtonProps) {
+export function FileButton({ variant, icon, compact, onFiles, folder, className, children }: FileButtonProps) {
   return (
-    <label
-      className={`has-focus-ring ${lookClass({ variant, compact }, disabled ? "pointer-events-none opacity-50" : "")}`}
-    >
+    <label className={`has-focus-ring ${lookClass({ variant, compact }, className)}`}>
       <input
         type="file"
         multiple
-        disabled={disabled}
+        webkitdirectory={folder ? "" : undefined}
         className="sr-only"
         onChange={({ currentTarget }) => {
           onFiles([...(currentTarget.files ?? [])])
