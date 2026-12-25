@@ -6,7 +6,8 @@ import { ReceivedList } from "../components/ReceivedList"
 import { Status } from "../components/Status"
 import { describeOutcome, describeTransfer, transferFraction } from "../lib/describe"
 import { useFormatSize, useMessages } from "../lib/i18n"
-import type { ActiveTransfer, Session, SessionState } from "../transfer/session"
+import { canKeepScreenOn } from "../lib/wakeLock"
+import { type ActiveTransfer, type Session, type SessionState, thisDevice } from "../transfer/session"
 
 const hasFiles = ({ dataTransfer }: DragEvent) => dataTransfer.types.includes("Files")
 
@@ -47,6 +48,7 @@ export function ConnectedView({ session, state, onWrite }: ConnectedViewProps) {
   }
 
   const idle = interrupted ? t.interrupted : outcome ? describeOutcome(t, outcome) : undefined
+  const transferring = Boolean(sending?.accepted || receiving?.accepted)
   const finished = outcome?.type === "sent" || outcome?.type === "received"
 
   return (
@@ -61,6 +63,7 @@ export function ConnectedView({ session, state, onWrite }: ConnectedViewProps) {
         />
       )}
       {interrupted && <Note>{t.interrupted.advice}</Note>}
+      {transferring && !interrupted && thisDevice() === "phone" && !canKeepScreenOn() && <Note>{t.keepScreenOn}</Note>}
       <div role="alert" className="empty:hidden">
         {foldersSkipped && <Note>{t.foldersSkipped}</Note>}
       </div>
@@ -102,7 +105,7 @@ export function ConnectedView({ session, state, onWrite }: ConnectedViewProps) {
             {t.writeText}
           </Button>
         </section>
-        <ReceivedList received={state.received} peer={peer} onSave={session.markSaved} />
+        <ReceivedList received={state.received} peer={peer} session={session} />
       </div>
     </>
   )

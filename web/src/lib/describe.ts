@@ -17,7 +17,11 @@ export function describeTransfer(
   const total = formatSize(totalSize(transfer.files))
   if (!transfer.accepted) return { title: t.awaiting, detail: t.offered(count, total) }
   const percent = Math.floor(transferFraction(transfer) * 100)
-  return { title: t[kind](count), detail: `${percent}%, ${t.ofTotal(formatSize(transfer.bytes), total)}` }
+  const progress = `${percent}%, ${t.ofTotal(formatSize(transfer.bytes), total)}`
+  const { bytesPerSecond } = transfer
+  if (!bytesPerSecond) return { title: t[kind](count), detail: progress }
+  const left = t.timeLeft((totalSize(transfer.files) - transfer.bytes) / bytesPerSecond)
+  return { title: t[kind](count), detail: `${progress}, ${formatSize(bytesPerSecond)}/s, ${left}` }
 }
 
 export function describeOutcome(t: Messages, outcome: Outcome): Notice {

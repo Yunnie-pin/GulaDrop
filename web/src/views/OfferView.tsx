@@ -11,9 +11,15 @@ import type { Session } from "../transfer/session"
 const MEMORY_WARNING_BYTES = 500 * MEGABYTE
 const MAX_CUBES = 5
 
-type OfferViewProps = { session: Session; peer: Device | undefined; files: readonly FileInfo[]; onDisk: boolean }
+type OfferViewProps = {
+  session: Session
+  peer: Device | undefined
+  files: readonly FileInfo[]
+  freeBytes: number | undefined
+  onDisk: boolean
+}
 
-export function OfferView({ session, peer, files, onDisk }: OfferViewProps) {
+export function OfferView({ session, peer, files, freeBytes, onDisk }: OfferViewProps) {
   const t = useMessages()
   const formatSize = useFormatSize()
   const size = totalSize(files)
@@ -34,6 +40,9 @@ export function OfferView({ session, peer, files, onDisk }: OfferViewProps) {
         ))}
       </ul>
       {!onDisk && size > MEMORY_WARNING_BYTES && <Note>{t.largeFiles}</Note>}
+      <div role="alert" className="empty:hidden">
+        {freeBytes !== undefined && <Note>{t.lowSpace(formatSize(freeBytes))}</Note>}
+      </div>
       <div className="sticky bottom-0 mt-auto grid grid-cols-[1fr_1.5fr] gap-3 bg-page py-4 md:mt-0">
         <Button onClick={session.decline}>{t.decline}</Button>
         <Button variant="primary" icon={Check} onClick={session.accept}>

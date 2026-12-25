@@ -27,6 +27,7 @@ and your files never pass through a server.
 - **You decide**: nothing is sent until the receiver accepts, and either side can cancel midway
 - **Checked on arrival**: every file is verified with SHA-256
 - **Large files**: over HTTPS, files go to disk while they arrive instead of filling up memory
+- **Save all at once**: many files become one ZIP, made on your own device
 - **One program**: a single 7 MB file with the page built in, or a 10 MB Docker image
 - **Indonesian and English**, with light and dark modes
 
@@ -101,6 +102,7 @@ A code works for one pair only. It stops working when either device leaves, or a
 - **Large files over plain `http://`** may stay in the browser's memory, because browsers only allow disk storage over HTTPS or on `localhost`. GulaDrop warns before you accept more than 500 MB this way.
 - **Save before closing the page.** Received files are removed the next time GulaDrop is opened. The page warns about unsaved files, but some phone browsers close it without asking.
 - **Folders cannot be sent.** Choose the files inside, or make a ZIP first.
+- **Keep the phone's screen on during a transfer.** Over HTTPS GulaDrop does this itself. Browsers do not allow it over plain `http://`, so the page asks you to.
 - **If the connection drops**, files that already arrived can still be saved. Unfinished ones have to be sent again.
 - **iPhone Lockdown Mode** turns WebRTC off, so GulaDrop does not work there.
 

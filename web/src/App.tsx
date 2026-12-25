@@ -3,6 +3,7 @@ import { Header } from "./components/Header"
 import { Status } from "./components/Status"
 import { announce } from "./lib/describe"
 import { useMessages } from "./lib/i18n"
+import { useScreenOn } from "./lib/wakeLock"
 import { countUnsaved, type Session, type SessionState } from "./transfer/session"
 import { ConnectedView } from "./views/ConnectedView"
 import { EndedView } from "./views/EndedView"
@@ -22,7 +23,15 @@ function View({ session, state }: { session: Session; state: SessionState }) {
   if (phase.name === "ended")
     return <EndedView session={session} state={state} code={phase.code} wasConnected={phase.wasConnected} />
   if (receiving && !receiving.accepted)
-    return <OfferView session={session} peer={state.peer} files={receiving.files} onDisk={state.onDisk} />
+    return (
+      <OfferView
+        session={session}
+        peer={state.peer}
+        files={receiving.files}
+        freeBytes={receiving.freeBytes}
+        onDisk={state.onDisk}
+      />
+    )
   if (writing) {
     const send = () => {
       session.sendText(draft)
@@ -42,6 +51,8 @@ export function App({ session }: { session: Session }) {
   const info = { pairing: t.expiry, connecting: undefined, connected: t.connectedTo(peer), ended: undefined }[
     phase.name
   ]
+
+  useScreenOn(phase.name === "connected" && Boolean(state.sending?.accepted || state.receiving?.accepted))
 
   useEffect(() => {
     if (!warnsOnLeave) return
