@@ -1,5 +1,5 @@
 import { totalSize } from "../transfer/protocol"
-import type { ActiveTransfer, Outcome, SessionState } from "../transfer/session"
+import { type ActiveTransfer, countUnsaved, type Outcome, type SessionState } from "../transfer/session"
 import type { Messages, Notice } from "./i18n"
 
 export function transferFraction({ files, bytes }: ActiveTransfer): number {
@@ -24,12 +24,12 @@ export function describeTransfer(
   return { title: t[kind](count), detail: `${progress}, ${formatSize(bytesPerSecond)}/s, ${left}` }
 }
 
-export function describeOutcome(t: Messages, outcome: Outcome): Notice {
+export function describeOutcome(t: Messages, outcome: Outcome, unsaved: number): Notice {
   switch (outcome.type) {
     case "sent":
       return t.sent(outcome.count)
     case "received":
-      return t.received(outcome.count)
+      return t.received(outcome.count, unsaved)
     case "text-sending":
       return t.textSending
     case "text-sent":
@@ -49,5 +49,5 @@ export function announce(t: Messages, state: SessionState): string {
   if (interrupted) return t.interrupted.title
   if (receiving) return receiving.accepted ? t.receiving(receiving.files.length) : t.offer(peer, receiving.files.length)
   if (sending) return sending.accepted ? t.sending(sending.files.length) : t.awaiting
-  return outcome ? describeOutcome(t, outcome).title : t.ready
+  return outcome ? describeOutcome(t, outcome, countUnsaved(state)).title : t.ready
 }

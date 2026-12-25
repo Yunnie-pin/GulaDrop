@@ -19,7 +19,7 @@ function View({ session, state, screenMayTurnOff }: ViewProps) {
   const [draft, setDraft] = useState("")
   const { phase, receiving } = state
 
-  if (phase.name === "pairing") return <PairingView link={phase.link} />
+  if (phase.name === "pairing") return <PairingView link={phase.link} expiresAt={phase.expiresAt} />
   if (phase.name === "connecting")
     return <Status title={t.connecting.title} detail={t.connecting.detail} fraction={0} />
   if (phase.name === "ended")
@@ -57,9 +57,7 @@ export function App({ session }: { session: Session }) {
   const state = useSyncExternalStore(session.subscribe, session.getState)
   const { phase, peer } = state
   const warnsOnLeave = countUnsaved(state) > 0 && !state.mayLeave
-  const info = { pairing: t.expiry, connecting: undefined, connected: t.connectedTo(peer), ended: undefined }[
-    phase.name
-  ]
+  const info = phase.name === "connected" ? t.connectedTo(peer) : undefined
 
   const transferring = phase.name === "connected" && Boolean(state.sending?.accepted || state.receiving?.accepted)
   const screenMayTurnOff = useScreenOn(transferring)

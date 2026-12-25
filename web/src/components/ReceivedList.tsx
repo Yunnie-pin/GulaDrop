@@ -1,12 +1,14 @@
-import { Download, FolderDown, Trash2 } from "lucide-react"
-import { useState } from "react"
+import { Download, FolderDown, Share, Trash2 } from "lucide-react"
+import { useMemo, useState } from "react"
 import { download } from "../lib/download"
 import { useFormatSize, useMessages } from "../lib/i18n"
+import { canShare, share } from "../lib/share"
 import { createZip } from "../lib/zip"
-import type { ReceivedFile, ReceivedItem, Session, SessionState } from "../transfer/session"
+import { type ReceivedFile, type ReceivedItem, type Session, type SessionState, thisDevice } from "../transfer/session"
 import { Button, ButtonLink } from "./Button"
 import { CopyButton } from "./CopyButton"
 import { Row } from "./Row"
+import { Thumbnail } from "./Thumbnail"
 
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -25,6 +27,16 @@ function FileRow({ file, session }: { file: ReceivedFile; session: Session }) {
   const t = useMessages()
   const formatSize = useFormatSize()
   const [removing, setRemoving] = useState(false)
+  const [refused, setRefused] = useState(false)
+  const onPhone = thisDevice() === "phone"
+  // On a phone this menu is the way to the photo library and other apps.
+  const shareable = useMemo(() => onPhone && canShare(file), [onPhone, file])
+
+  const shareFile = async () => {
+    const result = await share(file)
+    if (result === "shared") session.markSaved([file.id])
+    if (result === "refused") setRefused(true)
+  }
 
   if (removing)
     return (
@@ -37,10 +49,15 @@ function FileRow({ file, session }: { file: ReceivedFile; session: Session }) {
         </Button>
       </Row>
     )
-  return (
-    <Row title={file.name} detail={`${formatSize(file.size)}, ${t.intact}`}>
+  const buttons = (
+    <>
+      {shareable && !refused && (
+        <Button icon={Share} compact onClick={shareFile} aria-label={t.shareFile(file.name)}>
+          {t.share}
+        </Button>
+      )}
       <ButtonLink
-        variant="primary"
+        variant={file.saved ? "plain" : "primary"}
         icon={Download}
         compact
         href={file.url}
@@ -50,6 +67,16 @@ function FileRow({ file, session }: { file: ReceivedFile; session: Session }) {
       >
         {t.save}
       </ButtonLink>
+    </>
+  )
+  return (
+    <Row
+      title={file.name}
+      detail={refused ? t.shareRefused : `${formatSize(file.size)}, ${file.saved ? t.saved : t.intact}`}
+      lead={<Thumbnail file={file} />}
+      below={onPhone && buttons}
+    >
+      {!onPhone && buttons}
       <RemoveButton label={t.removeFile(file.name)} onClick={() => setRemoving(true)} />
     </Row>
   )

@@ -6,7 +6,7 @@ import { ReceivedList } from "../components/ReceivedList"
 import { Status } from "../components/Status"
 import { describeOutcome, describeTransfer, transferFraction } from "../lib/describe"
 import { useFormatSize, useMessages } from "../lib/i18n"
-import { type ActiveTransfer, type Session, type SessionState, thisDevice } from "../transfer/session"
+import { type ActiveTransfer, countUnsaved, type Session, type SessionState, thisDevice } from "../transfer/session"
 
 const hasFiles = ({ dataTransfer }: DragEvent) => dataTransfer.types.includes("Files")
 
@@ -52,7 +52,7 @@ export function ConnectedView({ session, state, screenMayTurnOff, onWrite }: Con
     )
   }
 
-  const idle = interrupted ? t.interrupted : outcome ? describeOutcome(t, outcome) : undefined
+  const idle = interrupted ? t.interrupted : outcome ? describeOutcome(t, outcome, countUnsaved(state)) : undefined
 
   const finished = outcome?.type === "sent" || outcome?.type === "received"
 
