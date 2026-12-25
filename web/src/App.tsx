@@ -3,6 +3,7 @@ import { Header } from "./components/Header"
 import { Status } from "./components/Status"
 import { announce } from "./lib/describe"
 import { useMessages } from "./lib/i18n"
+import { useScreenOn } from "./lib/wakeLock"
 import { countUnsaved, type Session, type SessionState } from "./transfer/session"
 import { ConnectedView } from "./views/ConnectedView"
 import { EndedView } from "./views/EndedView"
@@ -10,7 +11,9 @@ import { OfferView } from "./views/OfferView"
 import { PairingView } from "./views/PairingView"
 import { TextView } from "./views/TextView"
 
-function View({ session, state }: { session: Session; state: SessionState }) {
+type ViewProps = { session: Session; state: SessionState; screenMayTurnOff: boolean }
+
+function View({ session, state, screenMayTurnOff }: ViewProps) {
   const t = useMessages()
   const [writing, setWriting] = useState(false)
   const [draft, setDraft] = useState("")
@@ -22,7 +25,15 @@ function View({ session, state }: { session: Session; state: SessionState }) {
   if (phase.name === "ended")
     return <EndedView session={session} state={state} code={phase.code} wasConnected={phase.wasConnected} />
   if (receiving && !receiving.accepted)
-    return <OfferView session={session} peer={state.peer} files={receiving.files} onDisk={state.onDisk} />
+    return (
+      <OfferView
+        session={session}
+        peer={state.peer}
+        files={receiving.files}
+        freeBytes={receiving.freeBytes}
+        onDisk={state.onDisk}
+      />
+    )
   if (writing) {
     const send = () => {
       session.sendText(draft)
@@ -31,7 +42,14 @@ function View({ session, state }: { session: Session; state: SessionState }) {
     }
     return <TextView draft={draft} onDraft={setDraft} onBack={() => setWriting(false)} onSend={send} />
   }
-  return <ConnectedView session={session} state={state} onWrite={() => setWriting(true)} />
+  return (
+    <ConnectedView
+      session={session}
+      state={state}
+      screenMayTurnOff={screenMayTurnOff}
+      onWrite={() => setWriting(true)}
+    />
+  )
 }
 
 export function App({ session }: { session: Session }) {
@@ -42,6 +60,9 @@ export function App({ session }: { session: Session }) {
   const info = { pairing: t.expiry, connecting: undefined, connected: t.connectedTo(peer), ended: undefined }[
     phase.name
   ]
+
+  const transferring = phase.name === "connected" && Boolean(state.sending?.accepted || state.receiving?.accepted)
+  const screenMayTurnOff = useScreenOn(transferring)
 
   useEffect(() => {
     if (!warnsOnLeave) return
@@ -57,7 +78,7 @@ export function App({ session }: { session: Session }) {
         {announce(t, state)}
       </p>
       <main className="flex flex-1 flex-col gap-6 md:gap-8">
-        <View session={session} state={state} />
+        <View session={session} state={state} screenMayTurnOff={screenMayTurnOff} />
       </main>
     </div>
   )

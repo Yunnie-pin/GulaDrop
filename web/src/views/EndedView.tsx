@@ -24,7 +24,7 @@ export function EndedView({ session, state, code, wasConnected }: EndedViewProps
       <Cube fill={0} className="w-30" />
       <Title>{title}</Title>
       <p className="text-lg leading-snug">{hasFiles ? t.unfinished : detail}</p>
-      {hasFiles && <ReceivedList received={state.received} peer={state.peer} onSave={session.markSaved} />}
+      {hasFiles && <ReceivedList received={state.received} peer={state.peer} session={session} />}
       <div role="alert" className="empty:hidden">
         {confirming && <Note>{t.unsaved(unsaved)}</Note>}
       </div>

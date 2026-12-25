@@ -1,12 +1,12 @@
 import type { IHasher } from "hash-wasm"
 import { DropError, toDropError } from "./errors"
 import { type Control, type FileInfo, MEGABYTE, sendControl, totalSize } from "./protocol"
-import type { Sink, Storage } from "./storage"
+import type { Sink, Storage, StoredFile } from "./storage"
 
 type ReceiveHandlers = {
   onOffer: (files: readonly FileInfo[]) => void
   onProgress: (bytes: number) => void
-  onFile: (file: FileInfo, blob: Blob) => void
+  onFile: (file: FileInfo, stored: StoredFile, crc32: number) => void
   onDone: () => void
   onStop: (error: DropError) => void
 }
@@ -32,7 +32,7 @@ type Batch = {
 export function createReceiver(
   channel: RTCDataChannel,
   storage: Storage,
-  hash: IHasher,
+  { sha256, crc32 }: { sha256: IHasher; crc32: IHasher },
   handlers: ReceiveHandlers,
 ): Receiver {
   let current: Batch | undefined
@@ -55,7 +55,8 @@ export function createReceiver(
   }
 
   const openFile = async (batch: Batch) => {
-    hash.init()
+    sha256.init()
+    crc32.init()
     batch.fileBytes = 0
     batch.sink = await storage.createSink()
   }
@@ -63,7 +64,9 @@ export function createReceiver(
   const save = async (batch: Batch, data: ArrayBuffer) => {
     batch.fileBytes += data.byteLength
     if (batch.fileBytes > (batch.files[batch.index]?.size ?? 0)) throw new DropError("damaged")
-    hash.update(new Uint8Array(data))
+    const bytes = new Uint8Array(data)
+    sha256.update(bytes)
+    crc32.update(bytes)
     await batch.sink?.write(data)
     batch.savedBytes += data.byteLength
     if (batch !== current) return
@@ -73,20 +76,20 @@ export function createReceiver(
     handlers.onProgress(batch.savedBytes)
   }
 
-  const finishFile = async (batch: Batch, sha256: string) => {
+  const finishFile = async (batch: Batch, expected: string) => {
     const file = batch.files[batch.index]
     if (!file || !batch.sink) return
-    const verified = batch.fileBytes === file.size && hash.digest() === sha256
+    const verified = batch.fileBytes === file.size && sha256.digest() === expected
     if (!verified) {
       sendControl(channel, { id: batch.id, type: "result", verified })
       stop(batch, new DropError("damaged"), false)
       return
     }
-    const blob = await batch.sink.close()
+    const stored = await batch.sink.close()
     batch.sink = undefined
     if (batch !== current) return
     sendControl(channel, { id: batch.id, type: "result", verified })
-    handlers.onFile(file, blob)
+    handlers.onFile(file, stored, Number.parseInt(crc32.digest(), 16))
     batch.index += 1
     if (batch.index < batch.files.length) {
       await openFile(batch)

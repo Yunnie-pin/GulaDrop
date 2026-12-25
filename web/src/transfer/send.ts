@@ -90,7 +90,7 @@ export async function sendFiles(
     await until(() => accepted)
     onAccepted()
 
-    for (const [index, file] of files.entries()) {
+    for (const file of files) {
       hash.init()
       for (let offset = 0; offset < file.size; offset += MEGABYTE) {
         const block = new Uint8Array(await file.slice(offset, offset + MEGABYTE).arrayBuffer())
@@ -103,8 +103,9 @@ export async function sendFiles(
         }
       }
       sendControl(channel, { id, type: "end", sha256: hash.digest() })
-      await until(() => verifiedFiles > index)
     }
+    // Waiting here instead of after each file saves a round trip per file.
+    await until(() => verifiedFiles === files.length)
   } catch (error) {
     if (!peerKnows) sendControl(channel, { id, type: "cancel" })
     throw error

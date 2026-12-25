@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises"
-import { devices, expect, type Page, test } from "@playwright/test"
-import { click, INSECURE_ORIGIN, offerFiles, openPair, statusOf } from "./helpers"
+import { devices, expect, type Page } from "@playwright/test"
+import { click, INSECURE_ORIGIN, offerFiles, openPair, statusOf, test } from "./helpers"
 
 const { defaultBrowserType: _, ...phone } = devices["Pixel 7"]
 

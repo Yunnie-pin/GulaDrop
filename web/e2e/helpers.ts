@@ -1,8 +1,19 @@
 import { createHash } from "node:crypto"
 import { createReadStream } from "node:fs"
 import { truncate, writeFile } from "node:fs/promises"
-import { type Browser, type BrowserContextOptions, expect, type Page, test } from "@playwright/test"
+import { type Browser, type BrowserContextOptions, test as base, expect, type Page } from "@playwright/test"
 import { bypassMdns } from "./network"
+
+// Playwright leaves contexts from browser.newContext() open, and their pages would keep every received file in memory.
+export const test = base.extend<{ closeContexts: undefined }>({
+  closeContexts: [
+    async ({ browser }, use) => {
+      await use(undefined)
+      await Promise.all(browser.contexts().map((context) => context.close()))
+    },
+    { auto: true },
+  ],
+})
 
 export const MEGABYTE = 1024 * 1024
 export const INSECURE_ORIGIN = "http://guladrop.test:4180"

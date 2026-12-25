@@ -39,6 +39,13 @@ export type Messages = {
   intact: string
   save: string
   saveFile: (name: string) => string
+  saveAll: string
+  remove: string
+  removeFile: (name: string) => string
+  removeText: string
+  removeSaved: string
+  removeUnsaved: string
+  keep: string
   cancel: string
   accept: string
   decline: string
@@ -46,6 +53,9 @@ export type Messages = {
   ofTotal: (done: string, total: string) => string
   offer: (peer: Device | undefined, count: number) => string
   largeFiles: string
+  lowSpace: (free: string) => string
+  keepScreenOn: string
+  timeLeft: (seconds: number) => string
   awaiting: string
   offered: (count: number, size: string) => string
   sending: (count: number) => string
@@ -62,6 +72,15 @@ export type Messages = {
   reconnect: string
   newCode: string
   errors: Record<DropErrorCode, Notice>
+}
+
+// Rounds up in steps that grow with the time, so the text does not change with every update.
+function duration(seconds: number, sec: string, min: string, hr: string): string {
+  if (seconds <= 55) return `${Math.max(5, Math.ceil(seconds / 5) * 5)} ${sec}`
+  const minutes = Math.ceil(seconds / 60)
+  if (minutes < 60) return `${minutes} ${min}`
+  const rest = minutes % 60
+  return `${Math.floor(minutes / 60)} ${hr}${rest > 0 ? ` ${rest} ${min}` : ""}`
 }
 
 const id: Messages = {
@@ -99,6 +118,13 @@ const id: Messages = {
   intact: "utuh",
   save: "Simpan",
   saveFile: (name) => `Simpan ${name}`,
+  saveAll: "Simpan semua (ZIP)",
+  remove: "Hapus",
+  removeFile: (name) => `Hapus ${name}`,
+  removeText: "Hapus teks",
+  removeSaved: "Pastikan unduhannya sudah selesai.",
+  removeUnsaved: "Belum disimpan.",
+  keep: "Jangan",
   cancel: "Batalkan",
   accept: "Terima",
   decline: "Tolak",
@@ -107,6 +133,10 @@ const id: Messages = {
   offer: (peer, count) => `${capitalize(peerName.id[peer ?? "other"])} mau kirim ${count} file`,
   largeFiles:
     "Ukurannya besar, dan browser ini mungkin menampungnya di memori. Kalau halaman tertutup sendiri, kirim dalam bagian yang lebih kecil.",
+  lowSpace: (free) =>
+    `Ruang di perangkat ini mungkin tidak cukup. Browser hanya bisa memakai sekitar ${free}. Kosongkan ruang dulu, atau minta file dikirim sebagian.`,
+  keepScreenOn: "Biarkan layar menyala dan halaman ini terbuka sampai selesai.",
+  timeLeft: (seconds) => `sisa ${duration(seconds, "detik", "menit", "jam")}`,
   awaiting: "Menunggu persetujuan",
   offered: (count, size) => `${count} file, ${size}`,
   sending: (count) => `Mengirim ${count} file`,
@@ -193,6 +223,13 @@ const en: Messages = {
   intact: "intact",
   save: "Save",
   saveFile: (name) => `Save ${name}`,
+  saveAll: "Save all (ZIP)",
+  remove: "Remove",
+  removeFile: (name) => `Remove ${name}`,
+  removeText: "Remove text",
+  removeSaved: "Check that the download has finished.",
+  removeUnsaved: "Not saved yet.",
+  keep: "Keep",
   cancel: "Cancel",
   accept: "Accept",
   decline: "Decline",
@@ -201,6 +238,10 @@ const en: Messages = {
   offer: (peer, count) => `${capitalize(peerName.en[peer ?? "other"])} wants to send ${plural(count)}`,
   largeFiles:
     "This is a lot of data, and your browser may keep it in memory. If the page closes by itself, send smaller parts.",
+  lowSpace: (free) =>
+    `This device may not have enough room. The browser can only use about ${free}. Free up space first, or ask for fewer files at a time.`,
+  keepScreenOn: "Keep the screen on and this page open until it is done.",
+  timeLeft: (seconds) => `${duration(seconds, "sec", "min", "hr")} left`,
   awaiting: "Waiting for approval",
   offered: (count, size) => `${plural(count)}, ${size}`,
   sending: (count) => `Sending ${plural(count)}`,

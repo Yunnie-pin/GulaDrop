@@ -4,14 +4,17 @@ const DISK_BATCH_BYTES = 2 * MEGABYTE
 const MEMORY_BATCH_BYTES = 8 * MEGABYTE
 const SESSION_PREFIX = "guladrop-"
 
+export type StoredFile = { blob: Blob; remove: () => Promise<void> }
+
 export type Sink = {
   write: (data: ArrayBuffer) => Promise<void>
-  close: () => Promise<Blob>
+  close: () => Promise<StoredFile>
   abort: () => Promise<void>
 }
 
 export type Storage = {
   onDisk: boolean
+  freeBytes: () => Promise<number | undefined>
   createSink: () => Promise<Sink>
 }
 
@@ -45,7 +48,7 @@ function createMemorySink(): Sink {
     write: batch.add,
     close: async () => {
       await batch.drain()
-      return new Blob(parts)
+      return { blob: new Blob(parts), remove: async () => {} }
     },
     abort: async () => {
       parts = []
@@ -57,16 +60,17 @@ async function createDiskSink(directory: FileSystemDirectoryHandle, name: string
   const handle = await directory.getFileHandle(name, { create: true })
   const writable = await handle.createWritable()
   const batch = batched(DISK_BATCH_BYTES, (part) => writable.write(part))
+  const remove = () => directory.removeEntry(name)
   return {
     write: batch.add,
     close: async () => {
       await batch.drain()
       await writable.close()
-      return handle.getFile()
+      return { blob: await handle.getFile(), remove }
     },
     abort: async () => {
       await writable.abort()
-      await directory.removeEntry(name)
+      await remove()
     },
   }
 }
@@ -89,6 +93,11 @@ async function removeAbandoned(root: FileSystemDirectoryHandle): Promise<void> {
   }
 }
 
+async function freeBytes(): Promise<number | undefined> {
+  const { quota, usage } = await navigator.storage.estimate()
+  return quota === undefined || usage === undefined ? undefined : Math.max(0, quota - usage)
+}
+
 async function openDisk(): Promise<Storage> {
   const root = await navigator.storage.getDirectory()
   await removeAbandoned(root)
@@ -98,6 +107,7 @@ async function openDisk(): Promise<Storage> {
   let files = 0
   return {
     onDisk: true,
+    freeBytes: () => freeBytes().catch(() => undefined),
     createSink: () => {
       files += 1
       return createDiskSink(directory, String(files))
@@ -109,7 +119,11 @@ const supportsDisk = () =>
   isSecureContext && "locks" in navigator && "createWritable" in (globalThis.FileSystemFileHandle?.prototype ?? {})
 
 export async function openStorage(): Promise<Storage> {
-  const memory: Storage = { onDisk: false, createSink: async () => createMemorySink() }
+  const memory: Storage = {
+    onDisk: false,
+    freeBytes: async () => undefined,
+    createSink: async () => createMemorySink(),
+  }
   if (!supportsDisk()) return memory
   return openDisk().catch(() => memory)
 }

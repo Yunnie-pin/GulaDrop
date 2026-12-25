@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test"
+import { expect } from "@playwright/test"
 import { createPairing, createSecret, secretFromHash } from "../src/transfer/pairing"
-import { expectConnected, openHost, openPage, pairingLink, statusOf } from "./helpers"
+import { expectConnected, openHost, openPage, pairingLink, statusOf, test } from "./helpers"
 
 const ALTERED = "Connecting was stopped"
 
