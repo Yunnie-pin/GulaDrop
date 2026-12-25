@@ -17,6 +17,7 @@ export type Messages = {
   waiting: string
   expiry: string
   qrLabel: string
+  localOnly: (example: string) => string
   copyLink: string
   copy: string
   copied: string
@@ -27,6 +28,7 @@ export type Messages = {
   ready: string
   dropHere: string
   pickFiles: string
+  foldersSkipped: string
   writeText: string
   textTitle: string
   textDetail: string
@@ -50,10 +52,13 @@ export type Messages = {
   receiving: (count: number) => string
   sent: (count: number) => Notice
   received: (count: number) => Notice
+  textSending: Notice
   textSent: Notice
   textReceived: Notice
   interrupted: Notice & { advice: string }
   unfinished: string
+  unsaved: (count: number) => string
+  discard: string
   reconnect: string
   newCode: string
   errors: Record<DropErrorCode, Notice>
@@ -71,6 +76,8 @@ const id: Messages = {
   waiting: "Menunggu perangkat lain",
   expiry: "Kode berlaku 10 menit",
   qrLabel: "Kode QR untuk menyambungkan perangkat lain",
+  localOnly: (example) =>
+    `Kode ini hanya berfungsi di komputer ini. Agar HP bisa memindainya, buka GulaDrop lewat alamat IP komputer ini, misalnya ${example}.`,
   copyLink: "Salin tautan",
   copy: "Salin",
   copied: "Tersalin",
@@ -81,6 +88,7 @@ const id: Messages = {
   ready: "Siap mengirim",
   dropHere: "Seret file ke sini",
   pickFiles: "Pilih file",
+  foldersSkipped: "Folder tidak bisa dikirim. Pilih file di dalamnya, atau jadikan ZIP dulu.",
   writeText: "Tulis teks",
   textTitle: "Tulis teks",
   textDetail: "Langsung muncul di perangkat lain dengan tombol Salin.",
@@ -105,6 +113,7 @@ const id: Messages = {
   receiving: (count) => `Menerima ${count} file`,
   sent: (count) => ({ title: `${count} file terkirim`, detail: "Semua utuh di perangkat lain." }),
   received: (count) => ({ title: `${count} file diterima`, detail: "Semua utuh. Simpan sebelum menutup halaman." }),
+  textSending: { title: "Mengirim teks", detail: "Menunggu konfirmasi dari perangkat lain." },
   textSent: { title: "Teks terkirim", detail: "Sudah muncul di perangkat lain." },
   textReceived: { title: "Teks diterima", detail: "Salin dari daftar di bawah." },
   interrupted: {
@@ -113,6 +122,8 @@ const id: Messages = {
     advice: "Pastikan Wi-Fi di kedua perangkat menyala. Transfer berlanjut sendiri kalau koneksi pulih.",
   },
   unfinished: "File yang sudah utuh masih bisa disimpan. Yang belum selesai perlu dikirim ulang.",
+  unsaved: (count) => `${count} file belum disimpan dan akan hilang kalau Anda menyambung lagi.`,
+  discard: "Buang dan sambungkan",
   reconnect: "Sambungkan lagi",
   newCode: "Buat kode di perangkat ini",
   errors: {
@@ -159,6 +170,8 @@ const en: Messages = {
   waiting: "Waiting for the other device",
   expiry: "The code works for 10 minutes",
   qrLabel: "QR code to connect the other device",
+  localOnly: (example) =>
+    `This code only works on this computer. To scan it with a phone, open GulaDrop at this computer's IP address, such as ${example}.`,
   copyLink: "Copy link",
   copy: "Copy",
   copied: "Copied",
@@ -169,6 +182,7 @@ const en: Messages = {
   ready: "Ready to send",
   dropHere: "Drop files here",
   pickFiles: "Choose files",
+  foldersSkipped: "Folders cannot be sent. Choose the files inside, or make a ZIP first.",
   writeText: "Write text",
   textTitle: "Write text",
   textDetail: "It shows up on the other device right away, with a Copy button.",
@@ -196,6 +210,7 @@ const en: Messages = {
     title: `${plural(count)} received`,
     detail: "Everything is intact. Save it before closing the page.",
   }),
+  textSending: { title: "Sending text", detail: "Waiting for the other device to confirm." },
   textSent: { title: "Text sent", detail: "It is on the other device now." },
   textReceived: { title: "Text received", detail: "Copy it from the list below." },
   interrupted: {
@@ -204,6 +219,9 @@ const en: Messages = {
     advice: "Check that Wi-Fi is on for both devices. The transfer continues by itself once the connection is back.",
   },
   unfinished: "Files that arrived intact can still be saved. Anything unfinished has to be sent again.",
+  unsaved: (count) =>
+    `${plural(count)} ${count === 1 ? "is" : "are"} not saved yet and will be lost if you connect again.`,
+  discard: "Discard and connect",
   reconnect: "Connect again",
   newCode: "Create a code on this device",
   errors: {

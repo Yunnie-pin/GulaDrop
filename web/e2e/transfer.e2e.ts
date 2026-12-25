@@ -198,6 +198,59 @@ test("files that arrived can still be saved after the other device leaves", asyn
   await expect(statusOf(guest)).toHaveText("Waiting for the other device")
 })
 
+test("unsaved files are not lost without a warning", async ({ browser }, info) => {
+  const path = info.outputPath("unsaved.txt")
+  await writeFile(path, "unsaved")
+  const { host, guest } = await openPair(browser)
+  const dialogs: string[] = []
+  guest.on("dialog", (dialog) => {
+    dialogs.push(dialog.type())
+    void dialog.dismiss()
+  })
+  for (const count of [1, 2]) {
+    await offerFiles(host, guest, [path])
+    await click(guest, "Accept")
+    await expect(guest.getByRole("link", { name: "Save unsaved.txt" })).toHaveCount(count)
+  }
+
+  await guest.close({ runBeforeUnload: true })
+  await expect.poll(() => dialogs).toEqual(["beforeunload"])
+  await expect(statusOf(guest)).toHaveText("1 file received")
+
+  await host.goto("about:blank")
+  await expect(statusOf(guest)).toHaveText(LEFT)
+  await guest.getByRole("link", { name: "Connect again" }).click()
+  await expect(guest.getByText("2 files are not saved yet")).toBeVisible()
+  const download = guest.waitForEvent("download")
+  await guest.getByRole("link", { name: "Save unsaved.txt" }).first().click()
+  await download
+  await expect(guest.getByText("1 file is not saved yet")).toBeVisible()
+  await guest.getByRole("link", { name: "Discard and connect" }).click()
+  await expect(statusOf(guest)).toHaveText("Waiting for the other device")
+  expect(dialogs).toEqual(["beforeunload"])
+})
+
+test("text only counts as sent once the other device confirms it", async ({ browser }) => {
+  const { host, guest } = await openPair(browser)
+  await guest.evaluate(() => {
+    const send = RTCDataChannel.prototype.send as (data: unknown) => void
+    const held: (() => void)[] = []
+    RTCDataChannel.prototype.send = function (data: unknown) {
+      held.push(() => send.call(this, data))
+    }
+    document.addEventListener("release", () => {
+      for (const release of held) release()
+    })
+  })
+  await click(host, "Write text")
+  await host.getByLabel("Text to send").fill("gula")
+  await click(host, "Send text")
+  await expect(statusOf(guest)).toHaveText("Text received")
+  await expect(statusOf(host)).toHaveText("Sending text")
+  await guest.evaluate(() => document.dispatchEvent(new Event("release")))
+  await expect(statusOf(host)).toHaveText("Text sent")
+})
+
 test("a crashed page is reported as interrupted, then disconnected", async ({ browser, browserName }) => {
   test.skip(browserName !== "chromium", "Only Chromium can crash a page on command")
   const { host, guest } = await openPair(browser)

@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises"
 import { devices, expect, type Page, test } from "@playwright/test"
-import { click, offerFiles, openPair, statusOf } from "./helpers"
+import { click, INSECURE_ORIGIN, offerFiles, openPair, statusOf } from "./helpers"
 
 const { defaultBrowserType: _, ...phone } = devices["Pixel 7"]
 
@@ -65,6 +65,42 @@ test("a browser without WebRTC is told so", async ({ page }) => {
   await page.addInitScript(() => Reflect.deleteProperty(globalThis, "RTCPeerConnection"))
   await page.goto("/")
   await expect(statusOf(page)).toHaveText("This browser is not supported")
+})
+
+test("a code made on localhost comes with a warning", async ({ page }) => {
+  const warning = page.getByText("This code only works on this computer")
+  await page.goto("/")
+  await expect(warning).toContainText("http://192.168.1.5:4180")
+  await page.goto(INSECURE_ORIGIN)
+  await expect(statusOf(page)).toHaveText("Waiting for the other device")
+  await expect(warning).toHaveCount(0)
+})
+
+test("a dropped folder is skipped with an explanation", async ({ browser }) => {
+  const { host, guest } = await openPair(browser)
+  const drop = async (names: string[]) => {
+    const data = await host.evaluateHandle((names) => {
+      // Scripts cannot create a real folder entry, so an item named "folder" stands in for one.
+      DataTransferItem.prototype.webkitGetAsEntry = function () {
+        return { isDirectory: this.getAsFile()?.name === "folder" } as FileSystemEntry
+      }
+      const transfer = new DataTransfer()
+      for (const name of names) transfer.items.add(new File(["gula"], name))
+      return transfer
+    }, names)
+    await host.getByRole("region", { name: "Drop files here" }).dispatchEvent("drop", { dataTransfer: data })
+  }
+  const explanation = host.getByText("Folders cannot be sent")
+
+  await drop(["folder"])
+  await expect(explanation).toBeVisible()
+  await expect(statusOf(host)).toHaveText("Ready to send")
+  await drop(["folder", "beside.txt"])
+  await expect(explanation).toBeVisible()
+  await expect(guest.getByRole("listitem")).toHaveText(["beside.txt4 B"])
+  await click(guest, "Decline")
+  await drop(["alone.txt"])
+  await expect(explanation).toHaveCount(0)
 })
 
 test("files can be dropped onto the page", async ({ browser }) => {

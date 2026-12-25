@@ -40,6 +40,26 @@ test.describe("sealed messages", () => {
   })
 })
 
+test("the page works within its content security policy", async ({ browser }) => {
+  const page = await openPage(browser, "page")
+  const violations: string[] = []
+  await page.exposeFunction("reportViolation", (violation: string) => violations.push(violation))
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", ({ violatedDirective, blockedURI }) =>
+      (globalThis as unknown as { reportViolation: (text: string) => void }).reportViolation(
+        `${violatedDirective} ${blockedURI}`,
+      ),
+    )
+  })
+  const response = await page.goto("/")
+  expect(response?.headers()["content-security-policy"]).toContain("default-src 'none'")
+  const { link } = await openHost(browser)
+  await page.goto("about:blank")
+  await page.goto(link)
+  await expectConnected(page)
+  expect(violations).toEqual([])
+})
+
 test("the server never sees the secret or connection details", async ({ browser }) => {
   const traffic: string[] = []
   const guest = await openPage(browser, "guest")
