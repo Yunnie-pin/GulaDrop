@@ -15,7 +15,9 @@ export type Messages = {
   invite: Notice
   private: string
   waiting: string
-  expiry: string
+  steps: readonly string[]
+  expiresIn: (seconds: number) => string
+  freshCode: string
   qrLabel: string
   localOnly: (example: string) => string
   copyLink: string
@@ -37,8 +39,12 @@ export type Messages = {
   back: string
   text: string
   intact: string
+  saved: string
   save: string
   saveFile: (name: string) => string
+  share: string
+  shareFile: (name: string) => string
+  shareRefused: string
   saveAll: string
   remove: string
   removeFile: (name: string) => string
@@ -61,7 +67,7 @@ export type Messages = {
   sending: (count: number) => string
   receiving: (count: number) => string
   sent: (count: number) => Notice
-  received: (count: number) => Notice
+  received: (count: number, unsaved: number) => Notice
   textSending: Notice
   textSent: Notice
   textReceived: Notice
@@ -73,6 +79,9 @@ export type Messages = {
   newCode: string
   errors: Record<DropErrorCode, Notice>
 }
+
+const clock = (seconds: number, separator: string) =>
+  `${Math.floor(seconds / 60)}${separator}${String(seconds % 60).padStart(2, "0")}`
 
 // Rounds up in steps that grow with the time, so the text does not change with every update.
 function duration(seconds: number, sec: string, min: string, hr: string): string {
@@ -93,7 +102,9 @@ const id: Messages = {
   },
   private: "Tanpa akun. File tidak pernah melewati server.",
   waiting: "Menunggu perangkat lain",
-  expiry: "Kode berlaku 10 menit",
+  steps: ["Sambungkan HP ke Wi-Fi yang sama", "Pindai kode ini dengan kamera HP", "Pilih file di perangkat mana pun"],
+  expiresIn: (seconds) => `Berlaku ${clock(seconds, ".")} lagi`,
+  freshCode: "Kode baru",
   qrLabel: "Kode QR untuk menyambungkan perangkat lain",
   localOnly: (example) =>
     `Kode ini hanya berfungsi di komputer ini. Agar HP bisa memindainya, buka GulaDrop lewat alamat IP komputer ini, misalnya ${example}.`,
@@ -116,8 +127,12 @@ const id: Messages = {
   back: "Kembali",
   text: "Teks",
   intact: "utuh",
+  saved: "sudah disimpan",
   save: "Simpan",
   saveFile: (name) => `Simpan ${name}`,
+  share: "Bagikan",
+  shareFile: (name) => `Bagikan ${name}`,
+  shareRefused: "Tidak bisa dibagikan. Simpan saja.",
   saveAll: "Simpan semua (ZIP)",
   remove: "Hapus",
   removeFile: (name) => `Hapus ${name}`,
@@ -142,7 +157,13 @@ const id: Messages = {
   sending: (count) => `Mengirim ${count} file`,
   receiving: (count) => `Menerima ${count} file`,
   sent: (count) => ({ title: `${count} file terkirim`, detail: "Semua utuh di perangkat lain." }),
-  received: (count) => ({ title: `${count} file diterima`, detail: "Semua utuh. Simpan sebelum menutup halaman." }),
+  received: (count, unsaved) => ({
+    title: `${count} file diterima`,
+    detail:
+      unsaved === 0
+        ? "Semua utuh. Tidak ada lagi yang perlu disimpan."
+        : `Semua utuh. ${unsaved} belum disimpan. Simpan sebelum menutup halaman.`,
+  }),
   textSending: { title: "Mengirim teks", detail: "Menunggu konfirmasi dari perangkat lain." },
   textSent: { title: "Teks terkirim", detail: "Sudah muncul di perangkat lain." },
   textReceived: { title: "Teks diterima", detail: "Salin dari daftar di bawah." },
@@ -202,7 +223,9 @@ const en: Messages = {
   },
   private: "No account. Files never pass through a server.",
   waiting: "Waiting for the other device",
-  expiry: "The code works for 10 minutes",
+  steps: ["Connect the phone to the same Wi-Fi", "Scan this code with its camera", "Choose files on either device"],
+  expiresIn: (seconds) => `Works for ${clock(seconds, ":")} more`,
+  freshCode: "New code",
   qrLabel: "QR code to connect the other device",
   localOnly: (example) =>
     `This code only works on this computer. To scan it with a phone, open GulaDrop at this computer's IP address, such as ${example}.`,
@@ -225,8 +248,12 @@ const en: Messages = {
   back: "Back",
   text: "Text",
   intact: "intact",
+  saved: "saved",
   save: "Save",
   saveFile: (name) => `Save ${name}`,
+  share: "Share",
+  shareFile: (name) => `Share ${name}`,
+  shareRefused: "This cannot be shared. Save it instead.",
   saveAll: "Save all (ZIP)",
   remove: "Remove",
   removeFile: (name) => `Remove ${name}`,
@@ -251,9 +278,12 @@ const en: Messages = {
   sending: (count) => `Sending ${plural(count)}`,
   receiving: (count) => `Receiving ${plural(count)}`,
   sent: (count) => ({ title: `${plural(count)} sent`, detail: "Everything arrived intact." }),
-  received: (count) => ({
+  received: (count, unsaved) => ({
     title: `${plural(count)} received`,
-    detail: "Everything is intact. Save it before closing the page.",
+    detail:
+      unsaved === 0
+        ? "Everything is intact. Nothing left to save."
+        : `Everything is intact. ${unsaved} not saved yet. Save before closing the page.`,
   }),
   textSending: { title: "Sending text", detail: "Waiting for the other device to confirm." },
   textSent: { title: "Text sent", detail: "It is on the other device now." },

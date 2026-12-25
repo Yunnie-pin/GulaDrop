@@ -11,8 +11,11 @@ import { openStorage, type StoredFile } from "./storage"
 // Slow connections can take a few seconds between two progress reports.
 const STALLED_MS = 10_000
 
+// The server closes a room after this time.
+export const CODE_LIFETIME_MS = 10 * 60 * 1000
+
 export type Phase =
-  | { name: "pairing"; link: string }
+  | { name: "pairing"; link: string; expiresAt: number }
   | { name: "connecting" }
   | { name: "connected" }
   | { name: "ended"; code: DropErrorCode; wasConnected: boolean }
@@ -154,7 +157,10 @@ export function startSession(hash: string): Session {
     const opened = await connect({
       secret,
       role,
-      onWaiting: () => update({ phase: { name: "pairing", link: new URL(`#${secret}`, location.href).href } }),
+      onWaiting: () => {
+        const link = new URL(`#${secret}`, location.href).href
+        update({ phase: { name: "pairing", link, expiresAt: Date.now() + CODE_LIFETIME_MS } })
+      },
       onPeer: () => update({ phase: { name: "connecting" } }),
       onInterrupted: (interrupted) => update({ interrupted }),
     })

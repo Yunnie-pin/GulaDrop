@@ -35,11 +35,15 @@ export function Cube({ fill, className = "" }: { fill: number; className?: strin
 
 const CUBES = Array.from({ length: 10 }, (_, index) => index)
 
-export function CubeTray({ fraction, label }: { fraction: number; label?: string }) {
+type CubeTrayProps = { fraction: number; label?: string | undefined; small?: boolean }
+
+export function CubeTray({ fraction, label, small = false }: CubeTrayProps) {
   const cubes = CUBES.map((index) => (
     <Cube key={index} fill={Math.min(1, Math.max(0, fraction * CUBES.length - index))} className="w-full max-w-23" />
   ))
-  const layout = "grid w-full max-w-80 grid-cols-5 justify-items-center gap-1.5 md:max-w-250 md:grid-cols-10 md:gap-2"
+  const layout = small
+    ? "grid w-full max-w-90 grid-cols-10 gap-1.5"
+    : "grid w-full max-w-80 grid-cols-5 justify-items-center gap-1.5 md:max-w-250 md:grid-cols-10 md:gap-2"
 
   if (!label) return <div className={layout}>{cubes}</div>
   return (

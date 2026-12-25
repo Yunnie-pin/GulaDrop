@@ -127,7 +127,7 @@ test("received items can be removed one by one", async ({ browser }, info) => {
   if (onDisk) expect(await countStored()).toBe(2)
 
   await click(guest, "Remove first.txt")
-  await expect(guest.getByText("Not saved yet.")).toBeVisible()
+  await expect(guest.getByText("Not saved yet.", { exact: true })).toBeVisible()
   await click(guest, "Keep")
   await save(guest, "first.txt")
   await click(guest, "Remove first.txt")

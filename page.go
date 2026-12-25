@@ -12,9 +12,9 @@ import (
 	"time"
 )
 
-// WebAssembly computes the file hashes, and 'self' includes the WebSocket on the same host.
+// WebAssembly computes the file hashes, blob: shows received pictures, and 'self' includes the WebSocket on the same host.
 const contentSecurityPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; " +
-	"font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	"font-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // Listed here because the system's own list can be wrong on Windows and is missing from the Docker image.
 var contentTypes = map[string]string{

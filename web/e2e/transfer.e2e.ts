@@ -305,6 +305,8 @@ test("files left by a closed tab are removed, files of an open tab are kept", as
   const second = await open()
   await expect.poll(() => countSessions(second)).toBe(2)
   await first.close()
+  // A closed tab can hold its lock a little longer, and files are only cleaned up when a page opens.
+  await expect.poll(() => second.evaluate(async () => (await navigator.locks.query()).held?.length)).toBe(1)
   const third = await open()
   await expect.poll(() => countSessions(third)).toBe(2)
 })

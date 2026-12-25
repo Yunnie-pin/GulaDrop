@@ -28,6 +28,7 @@ and your files never pass through a server.
 - **Checked on arrival**: every file is verified with SHA-256
 - **Large files**: over HTTPS, files go to disk while they arrive instead of filling up memory
 - **Save all at once**: many files become one ZIP, made on your own device
+- **Share from the phone**: over HTTPS, send a received photo to your photo library or another app
 - **One program**: a single 7 MB file with the page built in, or a 10 MB Docker image
 - **Indonesian and English**, with light and dark modes
 
@@ -154,7 +155,7 @@ web/
   embed.go       Builds the page into the program
   src/transfer/  Pairing, connection, sending, and receiving; no React
   src/views/     One file per screen
-  src/lib/       Language, theme, and copying
+  src/lib/       Language, theme, copying, saving, and sharing
   e2e/           Playwright tests
 ```
 
