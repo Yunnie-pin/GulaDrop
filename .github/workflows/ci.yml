@@ -43,16 +43,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            browser: chromium
+          - browser: chromium
             install: chromium
-          - os: ubuntu-latest
-            browser: firefox
+          - browser: firefox
             install: chromium firefox
-          - os: macos-latest
-            browser: webkit
+          # WebKit cannot open WebRTC connections on GitHub's macOS runners
+          - browser: webkit
             install: chromium webkit
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: web

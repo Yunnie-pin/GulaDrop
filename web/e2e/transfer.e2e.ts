@@ -13,7 +13,6 @@ import {
   startLargeTransfer,
   statusOf,
   storesOnDisk,
-  writeEmptyFile,
 } from "./helpers"
 
 const LEFT = "The other device disconnected"
@@ -134,10 +133,13 @@ test("a draft survives an incoming offer", async ({ browser }, info) => {
 
 test("large files only bring a warning when they stay in memory", async ({ browser }, info) => {
   const path = info.outputPath("huge.bin")
-  await writeEmptyFile(path, 600 * MEGABYTE)
+  await writeFile(path, "huge")
   for (const origin of ["", INSECURE_ORIGIN]) {
     const { host, guest } = await openPair(browser, origin)
+    // The offer only carries the size, and choosing a real 600 MB file can stall WebKit.
+    await host.evaluate((size) => Object.defineProperty(File.prototype, "size", { value: size }), 600 * MEGABYTE)
     await offerFiles(host, guest, [path])
+    await expect(guest.getByText("600 MB in total")).toBeVisible()
     await expect(guest.getByText("your browser may keep it in memory")).toHaveCount((await storesOnDisk(guest)) ? 0 : 1)
   }
 })
