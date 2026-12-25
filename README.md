@@ -56,7 +56,13 @@ and your files never pass through a server.
 
 Start GulaDrop on one computer. The other device only needs a browser on the same Wi-Fi.
 
-**Program**: download the file for your system from the [releases](https://github.com/Yunnie-pin/GulaDrop/releases) and run it. On macOS and Linux, make it executable first with `chmod +x`.
+**Program**: download the file for your system from the [releases](https://github.com/Yunnie-pin/GulaDrop/releases) and run it. The programs are not signed, so the first start needs a little help:
+
+- **Windows**: in the SmartScreen window, choose *More info*, then *Run anyway*. Allow access to private networks when the firewall asks, or the phone cannot reach it.
+- **macOS**: run `xattr -d com.apple.quarantine guladrop-darwin-*` and `chmod +x guladrop-darwin-*` in the download folder.
+- **Linux**: run `chmod +x guladrop-linux-*` in the download folder.
+
+`SHA256SUMS` on the release page lets you check the download.
 
 **Docker**:
 

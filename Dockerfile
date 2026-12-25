@@ -16,6 +16,8 @@ ARG TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /guladrop .
 
 FROM scratch
+LABEL org.opencontainers.image.source=https://github.com/Yunnie-pin/GulaDrop
+LABEL org.opencontainers.image.licenses=MIT
 COPY --from=server /guladrop /guladrop
 USER 65532
 EXPOSE 8080
