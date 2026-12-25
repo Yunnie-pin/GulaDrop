@@ -6,7 +6,6 @@ import { ReceivedList } from "../components/ReceivedList"
 import { Status } from "../components/Status"
 import { describeOutcome, describeTransfer, transferFraction } from "../lib/describe"
 import { useFormatSize, useMessages } from "../lib/i18n"
-import { canKeepScreenOn } from "../lib/wakeLock"
 import { type ActiveTransfer, type Session, type SessionState, thisDevice } from "../transfer/session"
 
 const hasFiles = ({ dataTransfer }: DragEvent) => dataTransfer.types.includes("Files")
@@ -20,9 +19,14 @@ function readDrop({ dataTransfer }: DragEvent) {
   }
 }
 
-type ConnectedViewProps = { session: Session; state: SessionState; onWrite: () => void }
+type ConnectedViewProps = {
+  session: Session
+  state: SessionState
+  screenMayTurnOff: boolean
+  onWrite: () => void
+}
 
-export function ConnectedView({ session, state, onWrite }: ConnectedViewProps) {
+export function ConnectedView({ session, state, screenMayTurnOff, onWrite }: ConnectedViewProps) {
   const t = useMessages()
   const formatSize = useFormatSize()
   const [dragging, setDragging] = useState(false)
@@ -30,7 +34,8 @@ export function ConnectedView({ session, state, onWrite }: ConnectedViewProps) {
   const { sending, receiving, interrupted, outcome, peer } = state
 
   const status = (kind: "sending" | "receiving", transfer: ActiveTransfer, onCancel: () => void) => {
-    const { title, detail } = describeTransfer(t, kind, transfer, formatSize)
+    const shown = interrupted ? { ...transfer, bytesPerSecond: undefined } : transfer
+    const { title, detail } = describeTransfer(t, kind, shown, formatSize)
     const fraction = transferFraction(transfer)
     return (
       <Status
@@ -48,7 +53,7 @@ export function ConnectedView({ session, state, onWrite }: ConnectedViewProps) {
   }
 
   const idle = interrupted ? t.interrupted : outcome ? describeOutcome(t, outcome) : undefined
-  const transferring = Boolean(sending?.accepted || receiving?.accepted)
+
   const finished = outcome?.type === "sent" || outcome?.type === "received"
 
   return (
@@ -63,7 +68,7 @@ export function ConnectedView({ session, state, onWrite }: ConnectedViewProps) {
         />
       )}
       {interrupted && <Note>{t.interrupted.advice}</Note>}
-      {transferring && !interrupted && thisDevice() === "phone" && !canKeepScreenOn() && <Note>{t.keepScreenOn}</Note>}
+      {screenMayTurnOff && !interrupted && thisDevice() === "phone" && <Note>{t.keepScreenOn}</Note>}
       <div role="alert" className="empty:hidden">
         {foldersSkipped && <Note>{t.foldersSkipped}</Note>}
       </div>

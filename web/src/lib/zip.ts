@@ -26,25 +26,33 @@ const dosTime = (date: Date): Field[] => [
   [2, ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate()],
 ]
 
-// Names come from the other device, so they must not reach outside the folder they are unpacked in.
+// Names come from the other device, so they must not reach outside the folder they are unpacked in. Windows also
+// drops dots and spaces at the end, and reserves the names of old devices.
 function safeName(name: string): string {
-  const safe = name.replace(/[\\/:*?"<>|]/g, "_")
-  return /^\.*$/.test(safe) ? `file${safe}` : safe
+  const safe = name.replace(/[\\/:*?"<>|\p{Cc}]/gu, "_").replace(/[. ]+$/, "")
+  if (safe === "") return "file"
+  return /^(con|prn|aux|nul|com\d|lpt\d) *(\.|$)/i.test(safe) ? `_${safe}` : safe
 }
 
-function uniqueName(name: string, taken: Set<string>): string {
+// Remembers the next number to try for each name, so many files with one name stay fast.
+function uniqueName(name: string, taken: Map<string, number>): string {
   const dot = name.lastIndexOf(".")
   const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""]
+  let count = taken.get(name.toLowerCase()) ?? 1
   let unique = name
-  for (let count = 2; taken.has(unique.toLowerCase()); count += 1) unique = `${stem} (${count})${extension}`
-  taken.add(unique.toLowerCase())
+  while (taken.has(unique.toLowerCase())) {
+    count += 1
+    unique = `${stem} (${count})${extension}`
+  }
+  taken.set(unique.toLowerCase(), 1)
+  taken.set(name.toLowerCase(), count)
   return unique
 }
 
 // Stores files without compressing them, so the archive only points to blobs that are already there.
 export function createZip(entries: readonly ZipEntry[], date = new Date()): Blob {
   const encoder = new TextEncoder()
-  const taken = new Set<string>()
+  const taken = new Map<string, number>()
   const files: BlobPart[] = []
   const directory: Uint8Array<ArrayBuffer>[] = []
   let offset = 0

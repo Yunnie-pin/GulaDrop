@@ -8,6 +8,9 @@ import { createReceiver, type Receiver } from "./receive"
 import { sendFiles } from "./send"
 import { openStorage, type StoredFile } from "./storage"
 
+// Slow connections can take a few seconds between two progress reports.
+const STALLED_MS = 10_000
+
 export type Phase =
   | { name: "pairing"; link: string }
   | { name: "connecting" }
@@ -103,6 +106,7 @@ export function startSession(hash: string): Session {
   let lastTextId = 0
   let nextReceivedId = 0
   const meters: { sending?: RateMeter; receiving?: RateMeter } = {}
+  const stallTimers: { sending?: number; receiving?: number } = {}
 
   const update = (patch: Partial<SessionState>) => {
     state = { ...state, ...patch }
@@ -115,12 +119,16 @@ export function startSession(hash: string): Session {
   }
 
   const start = (key: "sending" | "receiving") => {
+    clearTimeout(stallTimers[key])
     meters[key] = createRateMeter(performance.now())
     patchTransfer(key, { accepted: true })
   }
 
-  const progress = (key: "sending" | "receiving", bytes: number) =>
+  const progress = (key: "sending" | "receiving", bytes: number) => {
+    clearTimeout(stallTimers[key])
+    stallTimers[key] = window.setTimeout(() => patchTransfer(key, { bytesPerSecond: undefined }), STALLED_MS)
     patchTransfer(key, { bytes, bytesPerSecond: meters[key]?.(bytes, performance.now()) })
+  }
 
   const addReceived = (item: TextContent | FileContent) => {
     update({ received: [{ ...item, id: nextReceivedId }, ...state.received] })

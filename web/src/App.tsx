@@ -11,7 +11,9 @@ import { OfferView } from "./views/OfferView"
 import { PairingView } from "./views/PairingView"
 import { TextView } from "./views/TextView"
 
-function View({ session, state }: { session: Session; state: SessionState }) {
+type ViewProps = { session: Session; state: SessionState; screenMayTurnOff: boolean }
+
+function View({ session, state, screenMayTurnOff }: ViewProps) {
   const t = useMessages()
   const [writing, setWriting] = useState(false)
   const [draft, setDraft] = useState("")
@@ -40,7 +42,14 @@ function View({ session, state }: { session: Session; state: SessionState }) {
     }
     return <TextView draft={draft} onDraft={setDraft} onBack={() => setWriting(false)} onSend={send} />
   }
-  return <ConnectedView session={session} state={state} onWrite={() => setWriting(true)} />
+  return (
+    <ConnectedView
+      session={session}
+      state={state}
+      screenMayTurnOff={screenMayTurnOff}
+      onWrite={() => setWriting(true)}
+    />
+  )
 }
 
 export function App({ session }: { session: Session }) {
@@ -52,7 +61,8 @@ export function App({ session }: { session: Session }) {
     phase.name
   ]
 
-  useScreenOn(phase.name === "connected" && Boolean(state.sending?.accepted || state.receiving?.accepted))
+  const transferring = phase.name === "connected" && Boolean(state.sending?.accepted || state.receiving?.accepted)
+  const screenMayTurnOff = useScreenOn(transferring)
 
   useEffect(() => {
     if (!warnsOnLeave) return
@@ -68,7 +78,7 @@ export function App({ session }: { session: Session }) {
         {announce(t, state)}
       </p>
       <main className="flex flex-1 flex-col gap-6 md:gap-8">
-        <View session={session} state={state} />
+        <View session={session} state={state} screenMayTurnOff={screenMayTurnOff} />
       </main>
     </div>
   )

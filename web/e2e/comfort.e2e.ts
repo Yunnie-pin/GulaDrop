@@ -58,18 +58,29 @@ test("the speed averages the last seconds and starts out unknown", () => {
 })
 
 test("names in an archive are safe and unique", async () => {
-  const names = ["a.txt", "A.txt", "a.txt", "../up.txt", "..", "", ".env", ".env", "gula 🍬.txt"]
+  const names = [
+    ...["a.txt", "A.txt", "a.txt", "a (2).txt", "../up.txt", "..", "", ".env", ".env", "gula 🍬.txt"],
+    ...["b", "b.", "b. .", "CON.txt", "com1", "console.txt", "tab\t.txt"],
+  ]
   const zip = createZip(names.map((name) => ({ name, blob: new Blob(["x"]), crc32: crc32("x") })))
   expect(Object.keys(readZip(Buffer.from(await zip.arrayBuffer())))).toEqual([
     "a.txt",
     "A (2).txt",
     "a (3).txt",
+    "a (2) (2).txt",
     ".._up.txt",
-    "file..",
     "file",
+    "file (2)",
     ".env",
     ".env (2)",
     "gula 🍬.txt",
+    "b",
+    "b (2)",
+    "b (3)",
+    "_CON.txt",
+    "_com1",
+    "console.txt",
+    "tab_.txt",
   ])
 })
 
@@ -143,6 +154,28 @@ test("a transfer shows its speed and the time left", async ({ browser }, info) =
   await click(host, "Cancel")
 })
 
+test("the speed disappears when a transfer stalls", async ({ browser }, info) => {
+  const { host, guest } = await openPair(browser)
+  await guest.evaluate(() => {
+    const send = RTCDataChannel.prototype.send as (data: unknown) => void
+    document.addEventListener("stall", () => {
+      RTCDataChannel.prototype.send = () => {}
+    })
+    document.addEventListener("resume", () => {
+      RTCDataChannel.prototype.send = send as typeof RTCDataChannel.prototype.send
+    })
+  })
+  await startLargeTransfer(host, guest, info.outputPath("big.bin"))
+  const speed = host.getByText(/B\/s, \d+ (sec|min) left/)
+  await expect(speed).toBeVisible()
+  // The sender pauses once too much is unconfirmed.
+  await guest.evaluate(() => document.dispatchEvent(new Event("stall")))
+  await expect(speed).toHaveCount(0, { timeout: 20_000 })
+  await expect(statusOf(host)).toHaveText("Sending 1 file")
+  await guest.evaluate(() => document.dispatchEvent(new Event("resume")))
+  await click(host, "Cancel")
+})
+
 test("the screen stays on only during a transfer", async ({ browser }, info) => {
   const { page: host, link } = await openHost(browser)
   const guest = await openPage(browser, "guest")
@@ -165,6 +198,44 @@ test("the screen stays on only during a transfer", async ({ browser }, info) => 
   await expect(guest.locator("html")).toHaveAttribute("data-lock", "on off ")
 })
 
+test("overlapping requests to keep the screen on are all released", async ({ browser }, info) => {
+  const { host, guest } = await openPair(browser)
+  await guest.evaluate(() => {
+    const { dataset } = document.documentElement
+    dataset.held = "0"
+    const change = (by: number) => {
+      dataset.held = String(Number(dataset.held) + by)
+    }
+    const request = async () => {
+      await new Promise((resolve) => document.addEventListener("grant", resolve, { once: true }))
+      change(1)
+      return { release: async () => change(-1) }
+    }
+    Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true })
+  })
+  await startLargeTransfer(host, guest, info.outputPath("big.bin"))
+  await guest.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"))
+    document.dispatchEvent(new Event("grant"))
+  })
+  await expect(guest.locator("html")).toHaveAttribute("data-held", "2")
+  await click(guest, "Cancel")
+  await expect(guest.locator("html")).toHaveAttribute("data-held", "0")
+})
+
+test("a phone whose browser refuses to keep the screen on is told to", async ({ browser }, info) => {
+  const { host, guest } = await openPair(browser, "", phone)
+  await guest.evaluate(() => {
+    const request = async () => {
+      throw new DOMException("Low battery", "NotAllowedError")
+    }
+    Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true })
+  })
+  await startLargeTransfer(host, guest, info.outputPath("big.bin"))
+  await expect(guest.getByText("Keep the screen on and this page open until it is done.")).toBeVisible()
+  await click(host, "Cancel")
+})
+
 test("a phone that cannot keep its screen on is told to", async ({ browser }, info) => {
   const { host, guest } = await openPair(browser, INSECURE_ORIGIN, phone)
   const advice = "Keep the screen on and this page open until it is done."
@@ -184,7 +255,14 @@ test("an offer larger than the free space brings a warning", async ({ browser },
   const warning = guest.getByText("This device may not have enough room")
   const limit = (quota: number) =>
     guest.evaluate((quota) => {
-      navigator.storage.estimate = async () => ({ quota, usage: 1000 })
+      document.documentElement.dataset.checked = ""
+      navigator.storage.estimate = async () => {
+        // Later than the app's own reaction to the estimate
+        setTimeout(() => {
+          document.documentElement.dataset.checked = "yes"
+        }, 200)
+        return { quota, usage: 1000 }
+      }
     }, quota)
 
   await limit(2024)
@@ -193,8 +271,11 @@ test("an offer larger than the free space brings a warning", async ({ browser },
   await click(guest, "Decline")
   await limit(3000)
   await expect(statusOf(host)).toHaveText("The files were declined")
-  await receive(host, guest, [path])
+  await offerFiles(host, guest, [path])
+  await expect(guest.locator("html")).toHaveAttribute("data-checked", "yes")
   await expect(warning).toHaveCount(0)
+  await click(guest, "Accept")
+  await expect(statusOf(host)).toHaveText("1 file sent")
 })
 
 test("the next file does not wait for the previous one to be confirmed", async ({ browser }, info) => {
